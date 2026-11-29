@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chomsky Valley — Bản Vẽ Chuẩn Hóa CNF &amp; Hành Trình 2D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="valley-app">
+    <!-- SLIM 52PX EDITORIAL HEADER -->
+    <header class="slim-header">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <path d="M3 23H25" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M5.5 23V14.5C5.5 9.80558 9.30558 6 14 6C18.6944 6 22.5 9.80558 22.5 14.5V23" stroke="currentColor" stroke-width="2" />
+            <path d="M9.5 23V15.5C9.5 13.0147 11.5147 11 14 11C16.4853 11 18.5 13.0147 18.5 15.5V23" stroke="currentColor" stroke-width="1.75" />
+            <path d="M14 2.8L16.7 5.8L14 8.8L11.3 5.8L14 2.8Z" fill="#C84B31" />
+          </svg>
+        </span>
+        <span class="brand-name">Chomsky Valley</span>
+      </div>
+
+      <nav class="level-nav" id="levelNav" role="tablist" aria-label="Chọn màn chơi">
+        <button type="button" class="level-pill is-active" data-level="level_1" role="tab" aria-selected="true">
+          Màn 1
+        </button>
+        <button type="button" class="level-pill" data-level="level_2" role="tab" aria-selected="false">
+          Màn 2 · ε
+        </button>
+        <button type="button" class="level-pill" data-level="level_3" role="tab" aria-selected="false">
+          Màn 3 · Đơn vị
+        </button>
+        <button type="button" class="level-pill" data-level="level_4" role="tab" aria-selected="false">
+          Màn 4 · Vô ích
+        </button>
+        <button type="button" class="level-pill" data-level="level_5" role="tab" aria-selected="false">
+          Màn 5 · Đa nghĩa
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="hdr-btn" id="btnOpenEditor" title="Tự soạn văn phạm CFG hoặc nạp tệp .txt">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M13.8 3.2L16.8 6.2L7.2 15.8H4.2V12.8L13.8 3.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            <path d="M3.5 17.2H16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          <span>Tự soạn (.txt)</span>
+        </button>
+
+        <button type="button" class="hdr-btn" id="btnOpenLabDrawer" title="Mở Giáo trình Chương V (17 bài mẫu, Cây cú pháp &amp; Tháp CYK)">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 4.5C3 3.94772 3.44772 3.5 4 3.5H8.2C9.19411 3.5 10 4.30589 10 5.3V16.2C9.45 15.7 8.75 15.4 8 15.4H4C3.44772 15.4 3 14.9523 3 14.4V4.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            <path d="M17 4.5C17 3.94772 16.5523 3.5 16 3.5H11.8C10.8059 3.5 10 4.30589 10 5.3V16.2C10.55 15.7 11.25 15.4 12 15.4H16C16.5523 15.4 17 14.9523 17 14.4V4.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          </svg>
+          <span>Giáo trình (17 bài)</span>
+        </button>
+
+        <button type="button" class="hdr-btn icon-only" id="btnTheme" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M15.8 12.6C14.8 13.1 13.7 13.4 12.5 13.4C8.6 13.4 5.5 10.3 5.5 6.4C5.5 5.2 5.8 4.1 6.3 3.1C4.1 4.2 2.6 6.5 2.6 9.2C2.6 13.1 5.8 16.3 9.7 16.3C12.4 16.3 14.7 14.8 15.8 12.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.7" />
+            <path d="M10 2.5V4.3M10 15.7V17.5M2.5 10H4.3M15.7 10H17.5M4.7 4.7L6 6M14 14L15.3 15.3M15.3 4.7L14 6M6 14L4.7 15.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- LOCKED SPLIT MAIN STAGE -->
+    <main class="split-stage">
+      <!-- LEFT CARD (34%): BẢN VẼ CNF -->
+      <section class="blueprint-card" id="reactorPane" aria-label="Bản vẽ chuẩn hóa CNF">
+        <header class="blueprint-topbar">
+          <div class="step-dots" id="stageDotsBar" role="tablist" aria-label="Các bước chuẩn hóa CNF"></div>
+
+          <div class="blueprint-ctrl-group">
+            <button type="button" class="btn-normalize" id="btnStepPlay" title="Tự động chạy từng bước chuẩn hóa CNF">
+              <svg class="play-ico" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M2.5 1.8L10 6L2.5 10.2V1.8Z" fill="currentColor" />
+              </svg>
+              <span id="btnStepPlayLabel">Chuẩn hóa</span>
+            </button>
+            <button type="button" class="btn-reset-icon" id="btnResetBlueprint" title="Đặt lại văn phạm màn &amp; bố cục bản vẽ" aria-label="Đặt lại bản vẽ">
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4.2 7.5C5.2 4.9 7.8 3.2 10.8 3.2C14.7 3.2 17.8 6.3 17.8 10.2C17.8 14.1 14.7 17.2 10.8 17.2C7.5 17.2 4.7 14.9 4 11.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <path d="M3.5 3.8V7.8H7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="blueprint-step-strip">
+          <span class="step-short-label" id="stepShortLabel">Bước 6: Tách nhị phân chuẩn CNF</span>
+          <span class="cnf-badge" id="cnfStatusBadge">Chuẩn CNF</span>
+        </div>
+
+        <div class="blueprint-canvas-wrap">
+          <canvas id="reactorCanvas"></canvas>
+          <div class="canvas-var-chip is-hidden" id="reactorVarChip"></div>
+        </div>
+
+        <!-- Subtle Popover Rules Inspector (Closed by default) -->
+        <div class="rules-popover is-hidden" id="rulesPopover" role="dialog" aria-label="Bảng luật của bước hiện tại">
+          <div class="rules-popover-head">
+            <div class="rules-popover-meta">
+              <strong class="rules-popover-title">Bảng luật hiện tại</strong>
+              <span class="rules-stats mono" id="spotStats">|V|=0 · |T|=0 · |P|=0</span>
+            </div>
+            <div class="rules-popover-actions">
+              <button type="button" class="text-link-btn" id="btnOpenExportFromRules">Xuất LaTeX</button>
+              <button type="button" class="icon-close-btn" id="btnCloseRulesPopover" aria-label="Đóng bảng luật">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="rules-popover-grid">
+            <div class="rules-col">
+              <div class="rules-col-head">Luật sinh chính</div>
+              <div class="rules-list mono" id="coreRulesList"></div>
+            </div>
+            <div class="rules-col">
+              <div class="rules-col-head">Biến phụ C[a], Dᵢ</div>
+              <div class="rules-list mono" id="helperRulesList"></div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="blueprint-footbar">
+          <div class="diff-chips-row" id="stepDiffChips"></div>
+          <button type="button" class="rules-toggle-btn" id="btnToggleRulesPopover" aria-expanded="false">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 4.2H13.5M2.5 8H13.5M2.5 11.8H9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <span>Bảng luật</span>
+            <span class="rules-count-pill mono" id="rulesCountTag">0</span>
+          </button>
+        </footer>
+      </section>
+
+      <!-- RIGHT CARD (66%): 2D GAME VIEWPORT -->
+      <section class="game-viewport-card" id="worldSimPane" aria-label="Thung lũng Chomsky 2D">
+        <canvas id="world2dCanvas"></canvas>
+
+        <!-- Whisper-light Level Title Plaque -->
+        <div class="viewport-level-tag" id="viewportLevelTag">
+          <span id="viewportLevelTitle">Nhịp Cầu Đối Xứng</span>
+        </div>
+
+        <!-- Floating 2-Pill Ambiguity Arch Toggle (Shown ONLY when parseRes.isAmbiguous) -->
+        <div class="ambig-arch-toggle is-hidden" id="ambigArchToggle" role="tablist" aria-label="Chọn cây cú pháp đa nghĩa">
+          <button type="button" class="ambig-pill is-active" data-tree="0">Vòm #1</button>
+          <button type="button" class="ambig-pill" data-tree="1">Vòm #2</button>
+        </div>
+
+        <!-- FLOATING TACTILE BOTTOM DOCK -->
+        <div class="tactile-dock" id="tactileDock">
+          <div class="sequence-track-row">
+            <div class="sequence-track" id="sequenceTrack" aria-label="Chuỗi hành động đã chọn"></div>
+
+            <div class="sequence-controls">
+              <span class="seq-status-badge ok" id="dockVerdictBadge">Khớp CNF ✓</span>
+
+              <button type="button" class="seq-tool-btn" id="btnTokenBackspace" title="Xóa nhịp cuối" aria-label="Xóa nhịp cuối">
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M7.4 5H16.2C16.8 5 17.2 5.4 17.2 6V14C17.2 14.6 16.8 15 16.2 15H7.4L2.8 10L7.4 5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                  <path d="M9.6 8L13.6 12M13.6 8L9.6 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+              </button>
+
+              <button type="button" class="seq-tool-btn" id="btnTokenClear" title="Xóa toàn bộ chuỗi" aria-label="Xóa toàn bộ chuỗi">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+              </button>
+
+              <button type="button" class="seq-hint-btn" id="btnHintSample" title="Điền mẫu hợp lệ và chạy thử">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 1.8L9.6 6.4L14.2 8L9.6 9.6L8 14.2L6.4 9.6L1.8 8L6.4 6.4L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                </svg>
+                <span>Gợi ý</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="action-cards-row">
+            <div class="action-cards-bar" id="actionCardsBar" role="group" aria-label="Thẻ hành động ký hiệu kết thúc"></div>
+
+            <button type="button" class="btn-launch" id="btnLaunchJourney">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.2 2.4L13.4 8L3.2 13.6V2.4Z" fill="currentColor" />
+              </svg>
+              <span>Khởi hành</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER: GIÁO TRÌNH CHƯƠNG V (17 BÀI MẪU) -->
+  <div class="drawer-backdrop is-hidden" id="labBackdrop"></div>
+  <aside class="lab-drawer is-hidden" id="labDrawer" role="dialog" aria-modal="true" aria-labelledby="labDrawerTitle">
+    <header class="drawer-head">
+      <div class="drawer-head-left">
+        <h2 class="drawer-title" id="labDrawerTitle">Giáo trình Chương V · 17 Bài Mẫu</h2>
+      </div>
+
+      <div class="drawer-head-right">
+        <div class="order-switch" id="orderModeGroup" role="group" aria-label="Thứ tự thuật toán chuyển đổi CNF">
+          <button type="button" class="order-pill is-active" data-order="standard" title="Hopcroft-Ullman / Sipser: Bọc S₀ → Khử ε → Khử Đơn vị → Khử Vô ích → CNF">
+            Chuẩn Quốc tế
+          </button>
+          <button type="button" class="order-pill" data-order="slide_order" title="Slide Chương V (GV Phạm Xuân Hiền): Lọc Vô ích → Khử ε → Khử Đơn vị → Hậu kiểm → CNF">
+            Slide Chương V
+          </button>
+        </div>
+
+        <button type="button" class="hdr-btn compact" id="btnOpenExport">
+          <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M9 2.5V11.5M9 11.5L5.5 8M9 11.5L12.5 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M3 13.5V14.5C3 15.1 3.4 15.5 4 15.5H14C14.6 15.5 15 15.1 15 14.5V13.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          <span>Xuất LaTeX</span>
+        </button>
+
+        <button type="button" class="icon-close-btn lg" id="btnCloseLabDrawer" aria-label="Đóng ngăn giáo trình">
+          <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="drawer-body">
+      <div class="lab-controls-card">
+        <div class="lab-preset-row">
+          <select id="labPresetSelect" class="editorial-select" aria-label="Chọn bài mẫu Chương 5"></select>
+          <span class="verdict-pill ok" id="labVerdictPill">Khớp CNF ✓</span>
+        </div>
+
+        <p class="lab-preset-note" id="labPresetNote"></p>
+
+        <div class="lab-cyk-bar">
+          <input
+            type="text"
+            id="labInput"
+            class="editorial-input mono"
+            value="a"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Nhập chuỗi w cần kiểm tra (hoặc ε)..."
+          />
+          <button type="button" class="btn-primary-pine" id="btnRunLabCYK">Phân tích CYK</button>
+        </div>
+
+        <div class="sample-chips-row" id="labSampleChips"></div>
+      </div>
+
+      <div class="lab-Stages-card">
+        <div class="lab-subbar">
+          <div class="editorial-tabs" id="labSubTabs">
+            <button type="button" class="ed-tab is-active" data-ltab="trees">Cây cú pháp (Gốc &amp; CNF)</button>
+            <button type="button" class="ed-tab" data-ltab="cyk">Tháp CYK</button>
+            <button type="button" class="ed-tab" data-ltab="sets">Tập hợp &amp; Bổ đề 1–2</button>
+          </div>
+          <div class="tree-switcher is-hidden" id="treeSwitcherBar"></div>
+        </div>
+
+        <!-- Sub-panel 1: Dual SVG Parse Trees -->
+        <div class="lab-subpanel" id="labPanelTrees">
+          <div class="dual-tree-grid">
+            <div class="tree-pane-card">
+              <div class="tree-pane-head">
+                <span>Cây gốc <code>G</code> (N-nhánh &amp; ε)</span>
+                <span class="tree-meta-tag" id="origTreeMeta">Khôi phục tự động</span>
+              </div>
+              <div class="svg-tree-wrap">
+                <svg id="origTreeSvg" aria-label="Cây dẫn xuất trên văn phạm gốc"></svg>
+              </div>
+            </div>
+
+            <div class="tree-pane-card">
+              <div class="tree-pane-head">
+                <span>Cây nhị phân <code>G_CNF</code></span>
+                <span class="tree-meta-tag cobalt" id="cnfTreeMeta">Chuẩn Chomsky</span>
+              </div>
+              <div class="svg-tree-wrap">
+                <svg id="cnfTreeSvg" aria-label="Cây dẫn xuất nhị phân chuẩn Chomsky"></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sub-panel 2: CYK Pyramid -->
+        <div class="lab-subpanel is-hidden" id="labPanelCYK">
+          <div class="cyk-pyramid-container" id="cykPyramidWrap"></div>
+        </div>
+
+        <!-- Sub-panel 3: Formal Sets -->
+        <div class="lab-subpanel is-hidden" id="labPanelSets">
+          <div class="sets-inspector-grid" id="setsInspectorWrap"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MODAL: TỰ SOẠN VĂN PHẠM (.TXT) -->
+  <div class="modal-backdrop is-hidden" id="grammarBackdrop"></div>
+  <div class="editorial-modal is-hidden" id="grammarModal" role="dialog" aria-modal="true" aria-labelledby="grammarModalTitle">
+    <header class="modal-head">
+      <h3 class="modal-title" id="grammarModalTitle">Tự soạn văn phạm CFG &amp; Nạp tệp .txt</h3>
+      <button type="button" class="icon-close-btn lg" id="btnCloseEditor" aria-label="Đóng">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="modal-body" id="grammarDropZone">
+      <div class="editor-toolbar">
+        <div class="quick-sym-picks">
+          <button type="button" class="sym-chip mono" data-insert=" -> ">-&gt;</button>
+          <button type="button" class="sym-chip mono" data-insert=" | ">|</button>
+          <button type="button" class="sym-chip mono" data-insert="ε">ε</button>
+          <button type="button" class="sym-chip mono" data-insert='""'>&quot;...&quot;</button>
+          <button type="button" class="sym-chip mono" data-insert="Mode: word&#10;">Mode: word</button>
+          <button type="button" class="sym-chip mono" data-insert="Mode: compact&#10;">Mode: compact</button>
+        </div>
+
+        <div class="file-upload-controls">
+          <input type="file" id="grammarFileInput" accept=".txt,.cfg,.grammar" class="is-hidden" />
+          <button type="button" class="hdr-btn compact" id="btnPickTxtFile">
+            <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M4 3H10.5L14 6.5V15H4V3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M10 3V7H14" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            </svg>
+            <span>Chọn tệp .txt</span>
+          </button>
+        </div>
+      </div>
+
+      <textarea
+        id="grammarEditorTextarea"
+        class="grammar-textarea mono"
+        rows="9"
+        spellcheck="false"
+        placeholder="# Nhập văn phạm CFG (mỗi dòng 1 luật, hoặc kéo thả tệp .txt vào đây)&#10;S -> AB | a&#10;A -> aA | ε&#10;B -> b"
+      ></textarea>
+
+      <div class="modal-field-row">
+        <label for="editorTestInput">Chuỗi thử nghiệm:</label>
+        <input
+          type="text"
+          id="editorTestInput"
+          class="editorial-input mono"
+          spellcheck="false"
+          placeholder="Nhập chuỗi kiểm tra CYK sau khi nạp..."
+        />
+      </div>
+
+      <div class="validation-banner ok" id="grammarValidationMsg">
+        Hợp lệ Chomsky Loại 2 (CFG)
+      </div>
+    </div>
+
+    <footer class="modal-foot">
+      <button type="button" class="text-link-btn" id="btnOpenExportFromEditor">Xuất LaTeX / Markdown</button>
+      <div class="modal-foot-right">
+        <button type="button" class="hdr-btn compact" id="btnCancelEditor">Hủy</button>
+        <button type="button" class="btn-launch compact" id="btnApplyGrammar">Áp dụng CNF</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL: XUẤT BÁO CÁO LATEX & MARKDOWN -->
+  <div class="modal-backdrop is-hidden" id="exportBackdrop"></div>
+  <div class="editorial-modal is-hidden" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <header class="modal-head">
+      <h3 class="modal-title" id="exportModalTitle">Xuất LaTeX &amp; Báo cáo từng bước</h3>
+      <button type="button" class="icon-close-btn lg" id="btnCloseExport" aria-label="Đóng">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="modal-body">
+      <div class="editorial-tabs" id="exportTabs">
+        <button type="button" class="ed-tab is-active" data-etab="latex">LaTeX (.tex)</button>
+        <button type="button" class="ed-tab" data-etab="md">Markdown (.md)</button>
+      </div>
+      <pre class="code-box mono" id="exportCodeBox"></pre>
+    </div>
+
+    <footer class="modal-foot">
+      <span class="export-status" id="exportFeedbackMsg">Định dạng báo cáo Chương V — Tin học lý thuyết</span>
+      <div class="modal-foot-right">
+        <button type="button" class="hdr-btn compact" id="btnCopyExport">Sao chép</button>
+        <button type="button" class="btn-primary-pine" id="btnDownloadExport">Tải tệp</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="js/cnf_engine.js"></script>
+  <script src="js/cnf_reactor_canvas.js"></script>
+  <script src="js/cnf_worlds_2d.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

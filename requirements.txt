@@ -1,0 +1,5 @@
+# Trò chơi 2D "CFG -> CNF & CYK" được xây dựng hoàn toàn bằng HTML5 / CSS3 / Vanilla JS thuần
+# (zero-dependency) và chạy trực tiếp ngay trên trình duyệt mà KHÔNG cần cài thêm thư viện ngoài.
+#
+# Thư viện dưới đây chỉ dùng cho bộ kiểm thử tự động (dev / test — chạy qua `./run.sh --test` hoặc `run.bat --test`):
+pytest>=7.0.0

@@ -126,9 +126,9 @@ open_browser_url() {
 if [ -z "$PY_CMD" ] && [ "$HAS_NODE" -eq 0 ]; then
     echo "! Không tìm thấy Python 3 hoặc Node.js — Đang mở trực tiếp tệp index.html..."
     if [ "$NO_OPEN" -eq 0 ]; then
-        open_browser_url "$PROJECT_DIR/index.html"
+        open_browser_url "$PROJECT_DIR/present.html"
     else
-        echo "Đường dẫn tệp: $PROJECT_DIR/index.html"
+        echo "Đường dẫn tệp: $PROJECT_DIR/present.html (bản đầy đủ: index.html)"
     fi
     exit 0
 fi
@@ -187,7 +187,7 @@ if [ "$CHOSEN_PORT" != "$PORT" ]; then
     echo "! Cổng $PORT đang bận — tự động chuyển sang cổng trống $CHOSEN_PORT."
 fi
 PORT="$CHOSEN_PORT"
-URL="http://localhost:${PORT}/index.html"
+URL="http://localhost:${PORT}/present.html"
 
 PY_SERVER_CODE='
 import http.server

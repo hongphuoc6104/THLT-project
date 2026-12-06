@@ -122,7 +122,7 @@ echo   ! Không tìm thấy Python 3 hoặc Node.js trên máy.
 echo   • Đang mở trực tiếp tệp giao diện index.html trên trình duyệt!
 echo ============================================================
 if "%NO_OPEN%"=="0" (
-    start "" "%~dp0index.html"
+    start "" "%~dp0present.html"
 )
 exit /b 0
 
@@ -141,12 +141,12 @@ set "PORT=%CHOSEN_PORT%"
 
 echo ============================================================
 echo   Đang chạy Game 2D CFG -^> CNF ^& CYK tại:
-echo     http://localhost:%PORT%/index.html
+echo     http://localhost:%PORT%/present.html   (ban day du: /index.html)
 echo   Nhấn Ctrl+C để dừng máy chủ.
 echo ============================================================
 
 if "%NO_OPEN%"=="0" (
-    start "" "http://localhost:%PORT%/index.html"
+    start "" "http://localhost:%PORT%/present.html"
 )
 
 %PY_EXE% %PY_ARGS% -c "import os,signal,sys,http.server as h; signal.signal(signal.SIGINT,lambda *_:os._exit(0)); hasattr(signal,'SIGTERM') and signal.signal(signal.SIGTERM,lambda *_:os._exit(0)); M={**h.SimpleHTTPRequestHandler.extensions_map,'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'}; H=type('H',(h.SimpleHTTPRequestHandler,),{'extensions_map':M,'end_headers':lambda s:(s.send_header('Cache-Control','no-store'),h.SimpleHTTPRequestHandler.end_headers(s))[-1],'log_message':lambda *a:None}); S=type('S',(h.ThreadingHTTPServer,),{'allow_reuse_address':True,'daemon_threads':True}); S(('127.0.0.1',int(sys.argv[1])),H).serve_forever()" "%PORT%"
@@ -167,12 +167,12 @@ set "PORT=%CHOSEN_PORT%"
 
 echo ============================================================
 echo   Đang chạy Game 2D CFG -^> CNF ^& CYK ^(Node.js^) tại:
-echo     http://localhost:%PORT%/index.html
+echo     http://localhost:%PORT%/present.html   (ban day du: /index.html)
 echo   Nhấn Ctrl+C để dừng máy chủ.
 echo ============================================================
 
 if "%NO_OPEN%"=="0" (
-    start "" "http://localhost:%PORT%/index.html"
+    start "" "http://localhost:%PORT%/present.html"
 )
 
 node -e "const h=require('http'),f=require('fs'),p=require('path');const M={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};const root=process.cwd(),port=Number(process.argv[1]);process.on('SIGINT',function(){process.exit(0)});process.on('SIGTERM',function(){process.exit(0)});h.createServer(function(q,r){let u='/';try{u=decodeURIComponent((q.url||'/').split('?')[0])}catch(_){r.writeHead(400,{'Cache-Control':'no-store'});r.end('Bad Request');return}if(u==='/')u='/index.html';const fp=p.resolve(root,'.'+u);if(fp!==root&&!fp.startsWith(root+p.sep)){r.writeHead(403,{'Cache-Control':'no-store'});r.end('Forbidden');return}f.stat(fp,function(e,st){const t=(!e&&st.isDirectory())?p.join(fp,'index.html'):fp;f.readFile(t,function(err,buf){if(err){r.writeHead(404,{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'});r.end('404 Not Found');return}const ext=p.extname(t).toLowerCase();r.writeHead(200,{'Cache-Control':'no-store','Content-Type':M[ext]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:buf)})})}).listen(port,'127.0.0.1');" "%PORT%"

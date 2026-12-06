@@ -6,6 +6,34 @@
 
 ---
 
+## 0. Chế độ trình chiếu từng bước (`present.html`) — dùng khi thuyết trình
+
+`./run.sh` / `run.bat` mở thẳng trang này. Mỗi giai đoạn được tách thành nhiều **khung nhỏ**; mỗi khung chỉ làm một việc.
+
+| Phím | Tác dụng |
+| :--- | :--- |
+| `→` / `Space` / `←` | Khung sau / khung trước |
+| `0` … `6` | Nhảy tới giai đoạn |
+| `F` | Toàn màn hình |
+
+Bố cục cố định cho mọi khung: **trái** là văn phạm hiện tại (xanh = luật mới, đỏ gạch = bị xóa, vàng = đang xét); **phải** là câu hỏi của khung + quy tắc (định lý) + phần tính toán; **dưới** là một câu thuyết minh để đọc to.
+
+| Giai đoạn | Các khung nhỏ |
+| :--- | :--- |
+| 0 · Nhập | Nhập/chọn bài mẫu → chẩn đoán từng luật sai chuẩn ở đâu, sẽ sửa ở bước nào |
+| 1 · Loại ε (ĐL 5.3) | Từng vòng tính Nullable → (bọc S₀ nếu ε ∈ L) → từng luật: bảng giữ/bỏ biến nullable → xóa A → ε |
+| 2 · Loại đơn vị (ĐL 5.4) | Đồ thị luật đơn vị → bảng Δ_A kèm đường đi → chép luật lên từng biến → xóa A → B |
+| 3 · Loại vô ích (ĐL 5.2) | Vì sao Bổ đề 1 trước → từng vòng V1 → xóa biến chết → từng vòng V2 → xóa biến không tới được (chỉ ra biến *trở thành* vô ích do bước trước) |
+| 4 · Thay kết thúc (ĐL 5.5a) | Luật vi phạm → từng ký hiệu a: thêm C_a → a, thay trong luật dài |
+| 5 · Tách nhị phân (ĐL 5.5b) | Luật dài → từng luật: chuỗi D_i + cây nhị phân |
+| 6 · Kết quả | Bảng tóm tắt các giai đoạn → kiểm tra chuỗi bằng tháp CYK + cây dẫn xuất |
+
+**Kiểm chứng ngôn ngữ**: chân thẻ trái luôn liệt kê các chuỗi độ dài nhỏ mà văn phạm *hiện tại* sinh được và so với văn phạm gốc — trả lời ngay câu hỏi "bước này có làm đổi ngôn ngữ không?".
+
+Mã nguồn: `js/cnf_steps.js` (sinh khung hình, chạy được trong Node) và `js/present_ui.js` (hiển thị). Kiểm thử: `tests/test_present_steps.py` — mọi khung của 17 bài mẫu đều giữ nguyên ngôn ngữ và khớp với `js/cnf_engine.js`.
+
+---
+
 ## 1. Thiết Kế Tối Giản & Kiến Trúc Hai Khung Hình (`100vh`)
 
 **Chomsky Valley** được thiết kế theo ngôn ngữ thị giác **Warm Editorial Indie-Studio** (cảm hứng từ *Monument Valley*, *Mini Metro*, *Dieter Rams* — nền giấy ấm `#F3EFE6`, mực than `#1F2421`, cùng 4 sắc tố khoáng tự nhiên: Đất nung `#C84B31`, Thông rừng `#2D6A4F`, Vàng đất `#D48C24`, Xanh đá `#2B597A`), tối giản chữ trên màn hình và trực quan hóa trực tiếp ý nghĩa hình học của chuẩn Chomsky:

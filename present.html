@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CFG → CNF từng bước</title>
+  <meta name="description" content="Trình chiếu từng bước: đưa văn phạm phi ngữ cảnh về dạng chuẩn Chomsky (loại ε, đơn vị, vô ích)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="present.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">G<small>→</small>CNF</span>
+      <div class="brand-text">
+        <strong>Đưa văn phạm về dạng chuẩn Chomsky</strong>
+      </div>
+    </div>
+    <nav id="stages" class="stages" aria-label="Các bước"></nav>
+    <div class="top-actions">
+      <button id="btn-full" class="ghost" title="Toàn màn hình (F)">⛶</button>
+    </div>
+  </header>
+
+  <main class="board">
+    <section class="card grammar-card" aria-label="Văn phạm hiện tại">
+      <div class="card-head">
+        <h2>Văn phạm hiện tại</h2>
+      </div>
+      <div id="grammar" class="grammar"></div>
+      <div id="gkey" class="gkey" aria-label="Chú thích màu"></div>
+    </section>
+
+    <section class="card work-card" aria-live="polite">
+      <div id="eyebrow" class="eyebrow"></div>
+      <h1 id="title" class="title"></h1>
+      <div id="panel" class="panel"></div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <button id="prev" class="nav" aria-label="Khung trước (←)">‹</button>
+    <span id="counter" class="counter"></span>
+    <button id="next" class="nav primary" aria-label="Khung sau (→)">›</button>
+  </footer>
+
+  <script src="js/cnf_steps.js"></script>
+  <script src="js/present_ui.js"></script>
+</body>
+</html>

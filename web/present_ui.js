@@ -1,18 +1,14 @@
-/* =============================================================================
- * present_ui.js — Điều khiển trang trình chiếu CFG → CNF
- * Dữ liệu từng khung hình lấy từ CNFSteps.build(); file này lo hiển thị & chuyển động.
- * ========================================================================== */
 (function () {
   'use strict';
 
-  const C = window.CNFSteps;
+  const EPS = 'ε';
   const $ = id => document.getElementById(id);
 
   const DEFAULT_GRAMMAR = 'S -> AbB | E | aF\nA -> aA | ε\nB -> b\nE -> B\nF -> aF\nG -> a';
 
   const TAG_LABEL = {
     eps: 'ε', unit: 'đơn vị', term: 'có kết thúc', long: 'dài ≥ 3', termlong: 'kết thúc + dài',
-    ok: '✓', okBC: 'A → BC', okA: 'A → a', keep: 'giữ', startEps: 'giữ'
+    ok: '✓', okBC: 'A → BC', okA: 'A → a', keep: 'giữ'
   };
 
   const SET_COL = {
@@ -45,15 +41,9 @@
     prevVarTags: {},
     vars: new Set(),
     helpers: new Set(),
-    baseLang: null,
-    langCache: new Map(),
-    cykWord: null,
     inputError: null
   };
 
-  /* ---------------------------------------------------------------------------
-   * Định dạng ký hiệu
-   * ------------------------------------------------------------------------- */
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function varInner(s) {
@@ -63,7 +53,7 @@
   }
 
   function sym(s, vt, extraCls) {
-    if (s === C.EPS) return `<span class="sym eps ${extraCls || ''}">ε</span>`;
+    if (s === EPS) return `<span class="sym eps ${extraCls || ''}">ε</span>`;
     if (state.vars.has(s)) {
       const cls = ['sym', 'v'];
       if (state.helpers.has(s)) cls.push('h');
@@ -82,7 +72,7 @@
   }
   const exRule = (lhs, rhs) => `<span class="frag">${ex(lhs)}<span class="op">→</span>${rhs.map(ex).join('')}</span>`;
 
-  const rhsHTML = (rhs, vt) => (rhs.length ? rhs.map(s => sym(s, vt)).join('') : sym(C.EPS));
+  const rhsHTML = (rhs, vt) => (rhs.length ? rhs.map(s => sym(s, vt)).join('') : sym(EPS));
   const ruleHTML = (lhs, rhs, vt) => `<span class="frag">${sym(lhs, vt)}<span class="op">→</span>${rhsHTML(rhs, vt)}</span>`;
   const setHTML = (arr, vt, activeVar) => `<span class="frag"><span class="op">{</span>${arr.map(v => sym(v, vt, activeVar && v === activeVar ? 'anim-pop' : '')).join('<span class="op">,</span>')}<span class="op">}</span></span>`;
 
@@ -99,49 +89,60 @@
     }).join('');
   }
 
-  /* ---------------------------------------------------------------------------
-   * Dựng lại toàn bộ chuỗi khung hình
-   * ------------------------------------------------------------------------- */
-  function rebuild(text, goto) {
-    const t = C.build(text);
-    if (!t.ok) {
+  async function rebuild(text, goto) {
+    let data;
+    try {
+      const res = await fetch('/api/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = await res.json();
+    } catch (_) {
+      state.inputError = ['Không kết nối được API Python (/api/build). Hãy tắt terminal cũ (Ctrl+C) và chạy lại ./run.sh'];
+      if (state.trace) {
+        state.idx = 0;
+        render();
+      } else {
+        $('eyebrow').textContent = 'Lỗi kết nối';
+        $('title').textContent = 'Chưa khởi động máy chủ Python';
+        $('panel').innerHTML = `<div class="err">${esc(state.inputError[0])}</div>`;
+      }
+      return false;
+    }
+
+    if (!data.ok) {
       if (!state.trace) return false;
       state.text = text;
-      state.inputError = t.errors;
+      state.inputError = data.errors;
       state.idx = 0;
       render();
       return false;
     }
+
     state.text = text;
     state.inputError = null;
-    state.trace = t;
-    state.vars = new Set(t.allVars);
-    state.helpers = new Set(t.helpers);
-    state.langCache = new Map();
-    state.baseLang = lang(t.original);
-    state.cykWord = null;
+    state.trace = data;
+    state.vars = new Set(data.allVars);
+    state.helpers = new Set(data.helpers);
     state.prevIdx = -1;
     state.prevPanelKey = '';
     state.prevMarks = new Map();
     state.prevVarTags = {};
-    state.idx = Math.min(goto || 0, t.frames.length - 1);
-    try { localStorage.setItem('cnf-present-grammar', text); } catch (e) { /* bỏ qua */ }
+    state.idx = Math.min(goto || 0, data.frames.length - 1);
+    try { localStorage.setItem('cnf-present-grammar', text); } catch (_) {}
     render();
     return true;
   }
 
-  function lang(g) {
-    const key = JSON.stringify([g.start, g.rules]);
-    if (!state.langCache.has(key)) state.langCache.set(key, C.sampleLanguage(g, state.trace.sampleLen));
-    return state.langCache.get(key);
-  }
-
   function go(i) {
+    if (!state.trace) return;
     const n = state.trace.frames.length;
     const nextIdx = Math.max(0, Math.min(n - 1, i));
     if (nextIdx === state.idx) return;
     state.idx = nextIdx;
-    try { history.replaceState(null, '', '#' + state.idx); } catch (e) { /* bỏ qua */ }
+    try { history.replaceState(null, '', '#' + state.idx); } catch (_) {}
     render();
   }
 
@@ -158,14 +159,10 @@
     }
   }
 
-  /* ---------------------------------------------------------------------------
-   * Hiển thị văn phạm bên trái (có hiệu ứng xuất hiện / biến mất nhẹ nhàng)
-   * ------------------------------------------------------------------------- */
   function buildGrammarHTML(f, prevFrame, steppingForward) {
     const curGroups = new Map();
     f.view.forEach(gr => curGroups.set(gr.lhs, gr));
 
-    // Chèn các dòng/vế vừa bị xóa ở khung ngay trước để chạy hiệu ứng thu gọn mượt mà
     const renderList = f.view.map(gr => ({
       lhs: gr.lhs,
       mark: gr.mark,
@@ -242,7 +239,7 @@
     f.view.forEach(gr => {
       checkVar(gr.lhs);
       gr.alts.forEach(a => a.rhs.forEach(s => {
-        if (s === C.EPS) return;
+        if (s === EPS) return;
         if (state.vars.has(s)) checkVar(s);
         else hasTerm = true;
       }));
@@ -259,19 +256,15 @@
     return items.join('');
   }
 
-  /* ---------------------------------------------------------------------------
-   * Hiển thị tổng thể
-   * ------------------------------------------------------------------------- */
   function render() {
     const t = state.trace;
     const f = t.frames[state.idx];
     const prevFrame = state.prevIdx >= 0 && state.prevIdx < t.frames.length ? t.frames[state.prevIdx] : null;
     const steppingForward = state.idx === state.prevIdx + 1;
-    const stage = C.STAGES[f.stage];
+    const stage = t.stages[f.stage];
 
     renderStages(t, f);
 
-    // Thẻ trái — văn phạm
     const grammarEl = $('grammar');
     grammarEl.innerHTML = buildGrammarHTML(f, prevFrame, steppingForward);
     grammarEl.querySelectorAll('.prod-exit, .alt-exit, .bar-exit').forEach(el => {
@@ -279,7 +272,6 @@
     });
     $('gkey').innerHTML = buildGrammarKeyHTML(f);
 
-    // Thẻ phải — bước đang làm
     $('eyebrow').innerHTML = `<span>Bước ${f.stage} · ${esc(stage.name)}</span>`;
     const titleEl = $('title');
     titleEl.innerHTML = rich(f.title);
@@ -296,7 +288,6 @@
     }
     bindPanel(f);
 
-    // Cập nhật bộ nhớ trạng thái trước để so sánh chuyển động cho khung kế tiếp
     const nextMarks = new Map();
     f.view.forEach(gr => gr.alts.forEach(a => { if (a.mark) nextMarks.set(a.key, a.mark); }));
     state.prevMarks = nextMarks;
@@ -304,7 +295,6 @@
     state.prevPanelKey = gKey;
     state.prevIdx = state.idx;
 
-    // Thanh dưới
     const inStage = t.frames.filter(x => x.stage === f.stage);
     const pos = inStage.indexOf(f) + 1;
     $('counter').textContent = `Bước nhỏ ${pos}/${inStage.length}  ·  Tổng ${state.idx + 1}/${t.frames.length}`;
@@ -313,7 +303,7 @@
   }
 
   function renderStages(t, f) {
-    $('stages').innerHTML = C.STAGES.map((s, k) => {
+    $('stages').innerHTML = t.stages.map((s, k) => {
       const frames = t.frames.map((x, i) => ({ x, i })).filter(o => o.x.stage === k);
       const cls = k < f.stage ? 'past' : k === f.stage ? 'active' : '';
       let progressHTML = '';
@@ -331,16 +321,13 @@
     $('stages').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
   }
 
-  /* ---------------------------------------------------------------------------
-   * Các loại panel
-   * ------------------------------------------------------------------------- */
   function renderPanel(f) {
     const p = f.panel;
     switch (p.type) {
       case 'input': return panelInput();
       case 'diagnose': return panelDiagnose(p);
       case 'rounds': return panelRounds(p, f.varTags);
-      case 'combos': return panelCombos(p, f.varTags);
+      case 'combos': return panelCombos(p);
       case 'ruleAction': return panelRuleAction(p, f.varTags);
       case 'varDelete': return panelVarDelete(p, f.varTags);
       case 'note': return panelNote(p);
@@ -353,7 +340,6 @@
       case 'binIntro': return panelBinIntro();
       case 'bin': return panelBin(p);
       case 'summary': return panelSummary(p);
-      case 'cyk': return panelCyk();
       default: return '';
     }
   }
@@ -432,7 +418,6 @@
     const posIndex = new Map();
     p.positions.forEach((pos, j) => posIndex.set(pos, j));
 
-    // Thanh công thức trực quan ở trên: tô rõ biến nào đang giữ / đang bỏ ở bước nhỏ hiện tại
     const bigRhs = p.rhs.map((s, i) => {
       if (!posIndex.has(i)) return sym(s);
       const j = posIndex.get(i);
@@ -649,7 +634,6 @@
   }
 
   function panelBin(p) {
-    // Hiển thị nhóm [đầu] + [phần còn lại] khi đang chuẩn bị tách hoặc còn phần đuôi dài
     const previewHTML = p.pending
       ? `<div class="bin-split-box anim-pop">
           <span class="lhs-part">${sym(p.pending.lhs)} <span class="op">→</span></span>
@@ -719,11 +703,7 @@
   }
 
   function panelSummary(p) {
-    const rows = p.snapshots.map(s => {
-      const sy = C.usedSymbols(s.grammar);
-      return `<tr><td>${s.stage}</td><td>${esc(s.label)}</td><td>${sy.vars.length ? setHTML(sy.vars) : '∅'}</td>
-        <td class="c mono">${s.grammar.rules.length}</td></tr>`;
-    }).join('');
+    const rows = p.snapshots.map(s => `<tr><td>${s.stage}</td><td>${esc(s.label)}</td><td>${s.vars.length ? setHTML(s.vars) : '∅'}</td><td class="c mono">${s.ruleCount}</td></tr>`).join('');
     const ok = state.trace.isCNF;
     return `<table class="tbl">
         <thead><tr><th>#</th><th>Bước biến đổi</th><th>Tập biến V</th><th class="c">Số luật</th></tr></thead>
@@ -731,84 +711,19 @@
       <div class="note ${ok ? 'done' : 'warn'}"><h3>${ok ? '✓ Đạt dạng chuẩn Chomsky (CNF) — mọi luật có dạng A → BC hoặc A → a' : '✕ Chưa đạt CNF'}</h3></div>`;
   }
 
-  function cykSamples() {
-    const g = state.trace.final;
-    const L = lang(g) || [];
-    const yes = L.filter(w => w !== '').slice(-4);
-    const terms = C.usedSymbols(g).terms;
-    let no = null;
-    const seen = new Set(L);
-    for (let len = 1; len <= 4 && !no; len++) {
-      const gen = (pre, k) => {
-        if (no) return;
-        if (!k) { if (!seen.has(pre)) no = pre; return; }
-        terms.forEach(a => gen(pre + a, k - 1));
-      };
-      gen('', len);
-    }
-    return { yes, no };
-  }
-
-  function panelCyk() {
-    const s = cykSamples();
-    if (state.cykWord === null) {
-      const pick = s.yes.filter(w => w.length <= 5);
-      state.cykWord = pick.length ? pick[pick.length - 1] : (s.yes[0] || '');
-    }
-    const g = state.trace.final;
-    const toks = C.tokenizeWord(state.cykWord, g).slice(0, 10);
-    const r = C.cyk(g, toks);
-    const n = r.n;
-    let grid = '';
-    if (n) {
-      const used = new Set(r.used || []);
-      const cells = [];
-      for (let l = n; l >= 1; l--) {
-        for (let i = 0; i + l <= n; i++) {
-          const vs = r.table[l][i];
-          const top = l === n && i === 0;
-          const cls = ['cell', vs.length ? '' : 'empty', used.has(l + ':' + i) ? 'used' : '', top ? 'top ' + (r.accepted ? 'yes' : 'no') : ''].join(' ');
-          cells.push(`<div class="${cls}" style="grid-column:${2 * i + l} / span 2;grid-row:${n - l + 1}">${vs.length ? vs.map(v => sym(v)).join(' ') : '∅'}</div>`);
-        }
-      }
-      toks.forEach((tk, i) => cells.push(`<div class="tok" style="grid-column:${2 * i + 1} / span 2;grid-row:${n + 1}">${esc(tk)}</div>`));
-      grid = `<div class="pyramid" style="grid-template-columns:repeat(${2 * n},minmax(0,1fr))">${cells.join('')}</div>`;
-    }
-    const verdict = r.accepted
-      ? `<span class="verdict yes">✓ Thuộc ngôn ngữ L(G)</span>`
-      : `<span class="verdict no">✕ Không thuộc ngôn ngữ L(G)</span>`;
-    return `<div class="cyk-in">
-        <input id="cyk-word" value="${esc(state.cykWord)}" aria-label="Chuỗi cần kiểm tra" />
-        <button class="btn sec" id="btn-cyk">Kiểm tra</button>
-        ${s.yes.map(w => `<button class="chip" data-w="${esc(w)}">${esc(w)}</button>`).join('')}
-        ${s.no ? `<button class="chip bad" data-w="${esc(s.no)}">${esc(s.no)} ✕</button>` : ''}
-      </div>
-      ${verdict}
-      <div class="cyk-grid">${grid || '<div></div>'}
-        <div class="figure">${r.tree ? treeSVG(r.tree) : ''}</div></div>`;
-  }
-
-  /* ---------------------------------------------------------------------------
-   * Sự kiện
-   * ------------------------------------------------------------------------- */
   function bindPanel(f) {
     if (f.panel.type === 'input') {
       const ta = $('gin');
-      $('btn-run').addEventListener('click', () => { if (rebuild(ta.value, 1)) $('next').focus(); });
+      const submit = () => rebuild(ta.value, 1).then(ok => { if (ok) $('next').focus(); });
+      $('btn-run').addEventListener('click', submit);
       ta.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (rebuild(ta.value, 1)) $('next').focus(); }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
       });
-    }
-    if (f.panel.type === 'cyk') {
-      const inp = $('cyk-word');
-      const run = w => { state.cykWord = w; render(); };
-      $('btn-cyk').addEventListener('click', () => run(inp.value));
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') run(inp.value); });
-      document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => run(b.dataset.w)));
     }
   }
 
   document.addEventListener('keydown', e => {
+    if (!state.trace) return;
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -832,7 +747,11 @@
   $('btn-full').addEventListener('click', toggleFull);
 
   let saved = null;
-  try { saved = localStorage.getItem('cnf-present-grammar'); } catch (e) { /* bỏ qua */ }
+  try { saved = localStorage.getItem('cnf-present-grammar'); } catch (_) {}
   const startIdx = parseInt((location.hash || '').slice(1), 10) || 0;
-  if (!(saved && rebuild(saved, startIdx))) rebuild(DEFAULT_GRAMMAR, startIdx);
+  (async () => {
+    if (!(saved && await rebuild(saved, startIdx))) {
+      await rebuild(DEFAULT_GRAMMAR, startIdx);
+    }
+  })();
 })();

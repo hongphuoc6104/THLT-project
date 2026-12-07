@@ -35,8 +35,7 @@ class Grammar:
         return sym in self.vars
 
     def has_rule(self, rule: Rule) -> bool:
-        target = rule.key()
-        return any(r.key() == target for r in self.rules)
+        return rule in self.rules
 
     def add_rule(self, rule: Rule) -> bool:
         if self.has_rule(rule):
@@ -54,18 +53,16 @@ class Grammar:
     def add_rule_after(self, anchor: Rule, new_rule: Rule) -> bool:
         if self.has_rule(new_rule):
             return False
-        anchor_key = anchor.key()
         for i, r in enumerate(self.rules):
-            if r.key() == anchor_key:
+            if r == anchor:
                 self.rules.insert(i + 1, new_rule)
                 return True
         return self.add_rule(new_rule)
 
     def replace_rule(self, old_rule: Rule, new_rule: Rule) -> bool:
-        old_key = old_rule.key()
-        if old_key == new_rule.key():
+        if old_rule == new_rule:
             return False
-        idx = next((i for i, r in enumerate(self.rules) if r.key() == old_key), -1)
+        idx = next((i for i, r in enumerate(self.rules) if r == old_rule), -1)
         if idx == -1:
             return self.add_rule(new_rule)
         if self.has_rule(new_rule):

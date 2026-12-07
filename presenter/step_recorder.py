@@ -2,16 +2,15 @@ from core import (
     EPS,
     Grammar,
     Rule,
+    binarize_long_rules,
     classify_rule,
-    compute_unit_closure,
-    find_nullable,
+    eliminate_epsilon,
+    eliminate_unit,
+    eliminate_useless,
     is_cnf,
     is_unit_rule,
-    lemma1_generating,
-    lemma2_reachable,
-    nullable_positions,
+    isolate_terminals,
     parse_grammar,
-    unique_var_name,
 )
 
 STAGES = [
@@ -134,6 +133,96 @@ class Recorder:
         })
 
 
+def _push_round_frames(
+    rec: Recorder,
+    stage: int,
+    g: Grammar,
+    set_name: str,
+    prefix: str,
+    tag_name: str,
+    rounds: list[list[tuple[str, Rule]]],
+    final_set: list[str],
+    *,
+    start_round: int = 1,
+    initial_cur: list[str] | None = None,
+    initial_completed: list[dict] | None = None,
+    stop_extra_tags: dict[str, str] | None = None,
+    term_snaps: list[list[str]] | None = None,
+    final_terms: list[str] | None = None,
+    dedup_via: bool = False,
+) -> None:
+    """Phát chuỗi khung hình bảng lặp (dùng chung cho Nullable, Bổ đề 1 và Bổ đề 2)."""
+    cur = list(initial_cur or [])
+    completed = list(initial_completed or [])
+
+    for offset, found in enumerate(rounds):
+        round_idx = start_round + offset
+        cur_added: list[str] = []
+        cur_via: list[dict] = []
+        seen_via: set[str] = set()
+        terms_snap = term_snaps[offset] if term_snaps is not None else None
+        for idx, (var, via_rule) in enumerate(found, start=1):
+            cur.append(var)
+            cur_added.append(var)
+            if not dedup_via or via_rule.key() not in seen_via:
+                seen_via.add(via_rule.key())
+                cur_via.append(via_rule.to_dict())
+            vtags = {v: tag_name for v in cur}
+            snap = completed + [{
+                "round": round_idx,
+                "added": list(cur_added),
+                "via": list(cur_via),
+                "set": list(cur),
+            }]
+            sub = f" ({idx}/{len(found)})" if len(found) > 1 else ""
+            panel = {
+                "type": "rounds",
+                "setName": set_name,
+                "rounds": snap,
+                "done": False,
+                "activeVar": var,
+            }
+            if terms_snap is not None:
+                panel["termsSet"] = list(terms_snap)
+            rec.push(
+                stage,
+                g,
+                g,
+                f"{prefix} · Vòng {round_idx}{sub}: thêm {fmt_sym(var)}",
+                panel,
+                focus=[via_rule.key()],
+                var_tags=vtags,
+            )
+        completed.append({
+            "round": round_idx,
+            "added": list(cur_added),
+            "via": list(cur_via),
+            "set": list(cur),
+        })
+
+    stop_round = start_round + len(rounds)
+    vtags = {v: tag_name for v in final_set}
+    if stop_extra_tags:
+        vtags.update(stop_extra_tags)
+    stop_panel = {
+        "type": "rounds",
+        "setName": set_name,
+        "rounds": completed + [{"round": stop_round, "added": [], "via": [], "set": list(final_set)}],
+        "done": True,
+        "activeVar": None,
+    }
+    if final_terms is not None:
+        stop_panel["termsSet"] = list(final_terms)
+    rec.push(
+        stage,
+        g,
+        g,
+        f"{prefix} · Vòng {stop_round}: không thêm được → dừng",
+        stop_panel,
+        var_tags=vtags,
+    )
+
+
 def _record_input(rec: Recorder, g: Grammar) -> None:
     rec.push(0, g, g, "Nhập văn phạm cần chuẩn hóa", {"type": "input"})
 
@@ -142,25 +231,12 @@ def _record_input(rec: Recorder, g: Grammar) -> None:
     for rule in g.rules:
         kind = classify_rule(g, rule)
         k = rule.key()
-        if kind == "eps":
-            tags[k] = "eps"
-            counts["eps"] += 1
-        elif kind == "unit":
-            tags[k] = "unit"
-            counts["unit"] += 1
-        elif kind == "term":
-            tags[k] = "term"
-            counts["term"] += 1
-        elif kind == "long":
-            tags[k] = "long"
-            counts["long"] += 1
-        elif kind == "termlong":
-            tags[k] = "termlong"
+        tags[k] = kind
+        if kind == "termlong":
             counts["term"] += 1
             counts["long"] += 1
         else:
-            tags[k] = "ok"
-            counts["ok"] += 1
+            counts[kind] += 1
 
     used_vars, used_terms = g.used_symbols()
     rec.push(
@@ -181,126 +257,78 @@ def _record_input(rec: Recorder, g: Grammar) -> None:
 
 
 def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
-    g = g0.clone()
-    eps_rules = [r for r in g.rules if len(r.rhs) == 0]
-    if not eps_rules:
-        rec.push(
-            1,
-            g,
-            g,
-            "Không có luật sinh ε (A → ε)",
-            {"type": "skip", "text": "Không có luật sinh ε (A → ε) — bỏ qua bước này."},
-        )
-        return g
+    vtags: dict[str, str] = {}
+    combo_start_g: Grammar | None = None
+    combo_rows: list[dict] = []
 
-    nullable_all, rounds = find_nullable(g)
-    nullable_cur: list[str] = []
-    completed: list[dict] = []
-
-    for round_idx, found in enumerate(rounds, start=1):
-        cur_added: list[str] = []
-        cur_via: list[dict] = []
-        for idx, (var, via_rule) in enumerate(found, start=1):
-            nullable_cur.append(var)
-            cur_added.append(var)
-            cur_via.append(via_rule.to_dict())
-            vtags = {v: "nullable" for v in nullable_cur}
-            snap = completed + [{
-                "round": round_idx,
-                "added": list(cur_added),
-                "via": list(cur_via),
-                "set": list(nullable_cur),
-            }]
-            sub = f" ({idx}/{len(found)})" if len(found) > 1 else ""
+    def on_event(kind: str, ev: dict) -> None:
+        nonlocal vtags, combo_start_g, combo_rows
+        if kind == "eps_skip":
+            g = ev["grammar"]
             rec.push(
                 1,
                 g,
                 g,
-                f"Tìm tập biến rỗng Nullable · Vòng {round_idx}{sub}: thêm {fmt_sym(var)}",
-                {
-                    "type": "rounds",
-                    "setName": "Nullable",
-                    "rounds": snap,
-                    "done": False,
-                    "activeVar": var,
-                },
-                focus=[via_rule.key()],
-                var_tags=vtags,
+                "Không có luật sinh ε (A → ε)",
+                {"type": "skip", "text": "Không có luật sinh ε (A → ε) — bỏ qua bước này."},
             )
-        completed.append({
-            "round": round_idx,
-            "added": list(cur_added),
-            "via": list(cur_via),
-            "set": list(nullable_cur),
-        })
-
-    stop_round = len(rounds) + 1
-    vtags = {v: "nullable" for v in nullable_all}
-    rec.push(
-        1,
-        g,
-        g,
-        f"Tìm tập biến rỗng Nullable · Vòng {stop_round}: không thêm được → dừng",
-        {
-            "type": "rounds",
-            "setName": "Nullable",
-            "rounds": completed + [{"round": stop_round, "added": [], "via": [], "set": list(nullable_all)}],
-            "done": True,
-            "activeVar": None,
-        },
-        var_tags=vtags,
-    )
-
-    for rule in list(g.rules):
-        pos = nullable_positions(rule, nullable_all)
-        if not pos:
-            continue
-        total = 1 << len(pos)
-        anchor = rule
-        if total <= 8:
-            shown = [{"keep": [True] * len(pos), "rhs": list(rule.rhs), "status": "orig"}]
-            rec.push(
+        elif kind == "eps_nullable":
+            nullable_all = ev["nullable"]
+            vtags = {v: "nullable" for v in nullable_all}
+            _push_round_frames(
+                rec,
                 1,
-                g,
-                g,
-                f"Xét luật có biến rỗng: {fmt_rule(rule)}",
-                {
-                    "type": "combos",
-                    "ruleId": rule.key(),
-                    "lhs": rule.lhs,
-                    "rhs": list(rule.rhs),
-                    "positions": pos,
-                    "rows": list(shown),
-                    "totalRows": total,
-                    "activeRow": 0,
-                },
-                focus=[rule.key()],
-                var_tags=vtags,
+                ev["grammar"],
+                "Nullable",
+                "Tìm tập biến rỗng Nullable",
+                "nullable",
+                ev["rounds"],
+                nullable_all,
             )
-            for mask in range(1, total):
-                next_g = g.clone()
-                drop = {pos[j] for j in range(len(pos)) if mask & (1 << j)}
-                new_rhs = tuple(sym for i, sym in enumerate(rule.rhs) if i not in drop)
-                new_rule = Rule(rule.lhs, new_rhs)
-                if not new_rhs:
-                    status = "empty"
-                elif next_g.has_rule(new_rule):
-                    status = "exists"
-                else:
-                    status = "new"
-                    if next_g.add_rule_after(anchor, new_rule):
-                        anchor = new_rule
-                shown.append({
-                    "keep": [not (mask & (1 << j)) for j in range(len(pos))],
-                    "rhs": list(new_rhs),
-                    "status": status,
-                })
+        elif kind == "eps_combo_start":
+            rule = ev["rule"]
+            pos = ev["positions"]
+            total = ev["total"]
+            combo_start_g = ev["grammar"]
+            combo_rows = [{"keep": [True] * len(pos), "rhs": list(rule.rhs), "status": "orig"}]
+            if total <= 8:
+                rec.push(
+                    1,
+                    combo_start_g,
+                    combo_start_g,
+                    f"Xét luật có biến rỗng: {fmt_rule(rule)}",
+                    {
+                        "type": "combos",
+                        "ruleId": rule.key(),
+                        "lhs": rule.lhs,
+                        "rhs": list(rule.rhs),
+                        "positions": pos,
+                        "rows": list(combo_rows),
+                        "totalRows": total,
+                        "activeRow": 0,
+                    },
+                    focus=[rule.key()],
+                    var_tags=vtags,
+                )
+        elif kind == "eps_combo_case":
+            rule = ev["rule"]
+            pos = ev["positions"]
+            mask = ev["mask"]
+            total = ev["total"]
+            new_rhs = ev["new_rhs"]
+            combo_rows.append({
+                "keep": [not (mask & (1 << j)) for j in range(len(pos))],
+                "rhs": list(new_rhs),
+                "status": ev["status"],
+            })
+            if total <= 8:
+                drop = ev["drop"]
                 dropped_names = ", ".join(fmt_sym(rule.rhs[i]) for i in pos if i in drop)
                 case_tag = f" (tổ hợp {mask}/{total - 1})" if total - 1 > 1 else ""
                 rec.push(
                     1,
-                    g,
-                    next_g,
+                    ev["prev"],
+                    ev["next"],
                     f"Luật {fmt_rule(rule)}: thế {dropped_names} = ε{case_tag}",
                     {
                         "type": "combos",
@@ -308,573 +336,393 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                         "lhs": rule.lhs,
                         "rhs": list(rule.rhs),
                         "positions": pos,
-                        "rows": list(shown),
+                        "rows": list(combo_rows),
                         "totalRows": total,
                         "activeRow": mask,
                     },
                     focus=[rule.key()],
                     var_tags=vtags,
                 )
-                g = next_g
-        else:
-            next_g = g.clone()
-            rows = []
-            for mask in range(total):
-                drop = {pos[j] for j in range(len(pos)) if mask & (1 << j)}
-                new_rhs = tuple(sym for i, sym in enumerate(rule.rhs) if i not in drop)
-                new_rule = Rule(rule.lhs, new_rhs)
-                if mask == 0:
-                    status = "orig"
-                elif not new_rhs:
-                    status = "empty"
-                elif next_g.has_rule(new_rule):
-                    status = "exists"
-                else:
-                    status = "new"
-                    if next_g.add_rule_after(anchor, new_rule):
-                        anchor = new_rule
-                rows.append({
-                    "keep": [not (mask & (1 << j)) for j in range(len(pos))],
-                    "rhs": list(new_rhs),
-                    "status": status,
-                })
+        elif kind == "eps_combo_end":
+            total = ev["total"]
+            if total > 8:
+                rule = ev["rule"]
+                rec.push(
+                    1,
+                    combo_start_g,
+                    ev["grammar"],
+                    f"Luật {fmt_rule(rule)}: sinh các trường hợp thế biến rỗng",
+                    {
+                        "type": "combos",
+                        "ruleId": rule.key(),
+                        "lhs": rule.lhs,
+                        "rhs": list(rule.rhs),
+                        "positions": ev["positions"],
+                        "rows": list(combo_rows),
+                        "totalRows": total,
+                        "activeRow": -1,
+                    },
+                    focus=[rule.key()],
+                    var_tags=vtags,
+                )
+        elif kind == "eps_remove":
+            eps_rule = ev["rule"]
+            idx, total = ev["index"], ev["total"]
+            sub = f" ({idx}/{total})" if total > 1 else ""
             rec.push(
                 1,
-                g,
-                next_g,
-                f"Luật {fmt_rule(rule)}: sinh các trường hợp thế biến rỗng",
+                ev["prev"],
+                ev["next"],
+                f"Xóa luật sinh ε{sub}: {fmt_rule(eps_rule)}",
                 {
-                    "type": "combos",
-                    "ruleId": rule.key(),
-                    "lhs": rule.lhs,
-                    "rhs": list(rule.rhs),
-                    "positions": pos,
-                    "rows": rows,
-                    "totalRows": total,
-                    "activeRow": -1,
+                    "type": "ruleAction",
+                    "action": "del",
+                    "rule": eps_rule.to_dict(),
+                    "progress": [idx, total],
                 },
-                focus=[rule.key()],
-                var_tags=vtags,
             )
-            g = next_g
 
-    to_remove = [r for r in g.rules if len(r.rhs) == 0]
-    for idx, eps_rule in enumerate(to_remove, start=1):
-        next_g = g.clone()
-        next_g.remove_rules(lambda r, k=eps_rule.key(): r.key() == k)
-        sub = f" ({idx}/{len(to_remove)})" if len(to_remove) > 1 else ""
-        rec.push(
-            1,
-            g,
-            next_g,
-            f"Xóa luật sinh ε{sub}: {fmt_rule(eps_rule)}",
-            {
-                "type": "ruleAction",
-                "action": "del",
-                "rule": eps_rule.to_dict(),
-                "progress": [idx, len(to_remove)],
-            },
-        )
-        g = next_g
-    return g
+    return eliminate_epsilon(g0, on_event=on_event)
 
 
 def _record_unit(rec: Recorder, g0: Grammar) -> Grammar:
-    g = g0.clone()
-    units = [r for r in g.rules if is_unit_rule(g, r)]
-    if not units:
-        rec.push(
-            2,
-            g,
-            g,
-            "Không có luật đơn vị (A → B)",
-            {"type": "skip", "text": "Không có luật đơn vị (A → B) — bỏ qua bước này."},
-        )
-        return g
+    unit_tags: dict[str, str] = {}
+    shown: list[dict] = []
 
-    unit_tags = {r.key(): "unit" for r in units}
-    edges = [[r.lhs, r.rhs[0]] for r in units]
-    rec.push(
-        2,
-        g,
-        g,
-        "Nhận diện các luật đơn vị (A → B)",
-        {"type": "unitGraph", "edges": edges, "rows": None, "activeVar": None},
-        focus=[r.key() for r in units],
-        tags=unit_tags,
-    )
-
-    lhs_vars, delta, paths = compute_unit_closure(g)
-    rows = [
-        {"A": var, "set": delta[var], "paths": [paths[var][b] for b in delta[var][1:]]}
-        for var in lhs_vars
-        if len(delta[var]) > 1
-    ]
-    trivial_vars = [var for var in lhs_vars if len(delta[var]) == 1]
-
-    for idx, row in enumerate(rows, start=1):
-        sub = f" ({idx}/{len(rows)})" if len(rows) > 1 else ""
-        active_set = row["set"]
-        focus_rules = [r.key() for r in units if r.lhs in active_set and r.rhs[0] in active_set]
-        rec.push(
-            2,
-            g,
-            g,
-            f"Tìm Δ_{row['A']} (biến đi tới được từ {fmt_sym(row['A'])} qua luật đơn vị){sub}",
-            {
-                "type": "unitGraph",
-                "edges": edges,
-                "rows": rows[:idx],
-                "trivialVars": trivial_vars,
-                "activeVar": row["A"],
-                "activeSet": active_set,
-            },
-            focus=focus_rules,
-            tags=unit_tags,
-        )
-
-    cur = g
-    for row in rows:
-        lhs = row["A"]
-        tasks = [
-            (target, paths[lhs][target], rule)
-            for target in row["set"][1:]
-            for rule in g0.rules_of(target)
-            if not is_unit_rule(g0, rule)
-        ]
-        if not tasks:
-            continue
-        shown: list[dict] = []
-        for idx, (target, path, src_rule) in enumerate(tasks):
-            next_g = cur.clone()
-            added = next_g.add_rule(Rule(lhs, src_rule.rhs))
-            shown.append({"B": target, "path": path, "rhs": list(src_rule.rhs), "added": added})
-            sub = f" ({idx + 1}/{len(tasks)})" if len(tasks) > 1 else ""
+    def on_event(kind: str, ev: dict) -> None:
+        nonlocal unit_tags, shown
+        if kind == "unit_skip":
+            g = ev["grammar"]
             rec.push(
                 2,
-                cur,
-                next_g,
+                g,
+                g,
+                "Không có luật đơn vị (A → B)",
+                {"type": "skip", "text": "Không có luật đơn vị (A → B) — bỏ qua bước này."},
+            )
+        elif kind == "unit_closure":
+            g = ev["grammar"]
+            units = ev["units"]
+            lhs_vars = ev["lhs_vars"]
+            delta = ev["delta"]
+            paths = ev["paths"]
+            unit_tags = {r.key(): "unit" for r in units}
+            unit_rules = [{"lhs": r.lhs, "rhs": list(r.rhs)} for r in units]
+            rec.push(
+                2,
+                g,
+                g,
+                "Nhận diện các luật đơn vị (A → B)",
+                {"type": "unitClosure", "units": unit_rules, "rows": None, "activeVar": None},
+                focus=[r.key() for r in units],
+                tags=unit_tags,
+            )
+            rows = [
+                {"A": var, "set": delta[var], "paths": [paths[var][b] for b in delta[var][1:]]}
+                for var in lhs_vars
+                if len(delta[var]) > 1
+            ]
+            trivial_vars = [var for var in lhs_vars if len(delta[var]) == 1]
+            for idx, row in enumerate(rows, start=1):
+                sub = f" ({idx}/{len(rows)})" if len(rows) > 1 else ""
+                active_set = row["set"]
+                focus_rules = [r.key() for r in units if r.lhs in active_set and r.rhs[0] in active_set]
+                rec.push(
+                    2,
+                    g,
+                    g,
+                    f"Tìm Δ_{row['A']} (biến dẫn xuất được từ {fmt_sym(row['A'])} qua luật đơn vị){sub}",
+                    {
+                        "type": "unitClosure",
+                        "units": unit_rules,
+                        "rows": rows[:idx],
+                        "trivialVars": trivial_vars,
+                        "activeVar": row["A"],
+                        "activeSet": active_set,
+                    },
+                    focus=focus_rules,
+                    tags=unit_tags,
+                )
+        elif kind == "unit_copy_start":
+            shown = []
+        elif kind == "unit_copy_step":
+            lhs = ev["lhs"]
+            target = ev["target"]
+            src_rule = ev["src_rule"]
+            idx, total = ev["index"], ev["total"]
+            shown.append({"B": target, "path": ev["path"], "rhs": list(src_rule.rhs), "added": ev["added"]})
+            sub = f" ({idx + 1}/{total})" if total > 1 else ""
+            rec.push(
+                2,
+                ev["prev"],
+                ev["next"],
                 f"Chép luật của {fmt_sym(target)} ∈ Δ_{lhs} lên {fmt_sym(lhs)}{sub}: {fmt_rule(src_rule)}",
                 {"type": "copy", "A": lhs, "items": list(shown), "activeIdx": idx},
                 focus=[src_rule.key()],
                 tags=unit_tags,
             )
-            cur = next_g
+        elif kind == "unit_remove":
+            u_rule = ev["rule"]
+            next_g = ev["next"]
+            idx, total = ev["index"], ev["total"]
+            rem_tags = {r.key(): "unit" for r in next_g.rules if is_unit_rule(next_g, r)}
+            rem_tags[u_rule.key()] = "unit"
+            sub = f" ({idx}/{total})" if total > 1 else ""
+            rec.push(
+                2,
+                ev["prev"],
+                next_g,
+                f"Xóa luật đơn vị{sub}: {fmt_rule(u_rule)}",
+                {
+                    "type": "ruleAction",
+                    "action": "del",
+                    "rule": u_rule.to_dict(),
+                    "progress": [idx, total],
+                },
+                tags=rem_tags,
+            )
 
-    for idx, u_rule in enumerate(units, start=1):
-        next_g = cur.clone()
-        next_g.remove_rules(lambda r, k=u_rule.key(): r.key() == k)
-        rem_tags = {r.key(): "unit" for r in next_g.rules if is_unit_rule(next_g, r)}
-        rem_tags[u_rule.key()] = "unit"
-        sub = f" ({idx}/{len(units)})" if len(units) > 1 else ""
-        rec.push(
-            2,
-            cur,
-            next_g,
-            f"Xóa luật đơn vị{sub}: {fmt_rule(u_rule)}",
-            {
-                "type": "ruleAction",
-                "action": "del",
-                "rule": u_rule.to_dict(),
-                "progress": [idx, len(units)],
-            },
-            tags=rem_tags,
-        )
-        cur = next_g
-    return cur
+    return eliminate_unit(g0, on_event=on_event)
 
 
 def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
-    g = g0.clone()
-    rec.push(3, g, g, "Loại bỏ ký hiệu vô ích (Bổ đề 1 → Bổ đề 2)", {"type": "uselessIntro"})
-
-    gen_all, gen_rounds = lemma1_generating(g)
-    gen_cur: list[str] = []
-    completed1: list[dict] = []
-    for round_idx, found in enumerate(gen_rounds, start=1):
-        cur_added: list[str] = []
-        cur_via: list[dict] = []
-        for idx, (var, via_rule) in enumerate(found, start=1):
-            gen_cur.append(var)
-            cur_added.append(var)
-            cur_via.append(via_rule.to_dict())
-            vtags = {v: "gen" for v in gen_cur}
-            snap = completed1 + [{
-                "round": round_idx,
-                "added": list(cur_added),
-                "via": list(cur_via),
-                "set": list(gen_cur),
-            }]
-            sub = f" ({idx}/{len(found)})" if len(found) > 1 else ""
+    def on_event(kind: str, ev: dict) -> None:
+        if kind == "useless_intro":
+            g = ev["grammar"]
+            rec.push(3, g, g, "Loại bỏ ký hiệu vô ích (Bổ đề 1 → Bổ đề 2)", {"type": "uselessIntro"})
+        elif kind == "useless_lemma1":
+            dead_vars = ev["dead_vars"]
+            _push_round_frames(
+                rec,
+                3,
+                ev["grammar"],
+                "lemma1",
+                "Bổ đề 1 (dẫn ra chuỗi kết thúc)",
+                "gen",
+                ev["rounds"],
+                ev["generating"],
+                stop_extra_tags={v: "dead" for v in dead_vars},
+            )
+        elif kind == "useless_empty":
             rec.push(
                 3,
-                g,
-                g,
-                f"Bổ đề 1 (dẫn ra chuỗi kết thúc) · Vòng {round_idx}{sub}: thêm {fmt_sym(var)}",
-                {"type": "rounds", "setName": "lemma1", "rounds": snap, "done": False, "activeVar": var},
-                focus=[via_rule.key()],
+                ev["prev"],
+                ev["next"],
+                f"{fmt_sym(ev['start'])} không dẫn ra chuỗi ký hiệu kết thúc nào",
+                {
+                    "type": "note",
+                    "tone": "warn",
+                    "heading": "L(G) \\ {ε} = ∅",
+                    "lines": ["Không còn luật sinh nào."],
+                },
+            )
+        elif kind == "useless_remove_dead":
+            dead_var = ev["var"]
+            idx, total = ev["index"], ev["total"]
+            vtags = {v: "gen" for v in ev["generating"]}
+            for v in ev["dead_vars"][idx:]:
+                vtags[v] = "dead"
+            sub = f" ({idx + 1}/{total})" if total > 1 else ""
+            rec.push(
+                3,
+                ev["prev"],
+                ev["next"],
+                f"Bổ đề 1 · Loại biến {fmt_sym(dead_var)} (∉ V'){sub}",
+                {
+                    "type": "varDelete",
+                    "kind": "dead",
+                    "v": dead_var,
+                    "removed": [r.to_dict() for r in ev["removed"]],
+                    "progress": [idx + 1, total],
+                },
                 var_tags=vtags,
             )
-        completed1.append({
-            "round": round_idx,
-            "added": list(cur_added),
-            "via": list(cur_via),
-            "set": list(gen_cur),
-        })
-
-    stop1 = len(gen_rounds) + 1
-    used_vars, _ = g.used_symbols()
-    dead_vars = [v for v in used_vars if v not in gen_all]
-    vtags1 = {v: "gen" for v in gen_all}
-    for v in dead_vars:
-        vtags1[v] = "dead"
-    rec.push(
-        3,
-        g,
-        g,
-        f"Bổ đề 1 (dẫn ra chuỗi kết thúc) · Vòng {stop1}: không thêm được → dừng",
-        {
-            "type": "rounds",
-            "setName": "lemma1",
-            "rounds": completed1 + [{"round": stop1, "added": [], "via": [], "set": list(gen_all)}],
-            "done": True,
-            "activeVar": None,
-        },
-        var_tags=vtags1,
-    )
-
-    if g.start not in gen_all:
-        next_g = g.clone()
-        next_g.rules = []
-        rec.push(
-            3,
-            g,
-            next_g,
-            f"{fmt_sym(g.start)} không dẫn ra chuỗi ký hiệu kết thúc nào",
-            {
-                "type": "note",
-                "tone": "warn",
-                "heading": "L(G) \\ {ε} = ∅",
-                "lines": ["Không còn luật sinh nào."],
-            },
-        )
-        return next_g
-
-    for idx, dead_var in enumerate(dead_vars):
-        next_g = g.clone()
-        removed = [r.to_dict() for r in g.rules if r.lhs == dead_var or dead_var in r.rhs]
-        next_g.remove_rules(lambda r, target=dead_var: r.lhs == target or target in r.rhs)
-        vtags = {v: "gen" for v in gen_all}
-        for v in dead_vars[idx:]:
-            vtags[v] = "dead"
-        sub = f" ({idx + 1}/{len(dead_vars)})" if len(dead_vars) > 1 else ""
-        rec.push(
-            3,
-            g,
-            next_g,
-            f"Bổ đề 1 · Loại biến {fmt_sym(dead_var)} (∉ V'){sub}",
-            {
-                "type": "varDelete",
-                "kind": "dead",
-                "v": dead_var,
-                "removed": removed,
-                "progress": [idx + 1, len(dead_vars)],
-            },
-            var_tags=vtags,
-        )
-        g = next_g
-
-    reach_all, terms_all, reach_rounds, term_snaps = lemma2_reachable(g)
-    reach_cur = [g.start]
-    completed2 = [{"round": 1, "added": [g.start], "via": [], "set": [g.start]}]
-    rec.push(
-        3,
-        g,
-        g,
-        f"Bổ đề 2 (dẫn ra từ {fmt_sym(g.start)}) · Vòng 1: đặt V' = {{ {g.start} }}",
-        {
-            "type": "rounds",
-            "setName": "lemma2",
-            "rounds": list(completed2),
-            "termsSet": [],
-            "done": False,
-            "activeVar": g.start,
-        },
-        var_tags={g.start: "reach"},
-    )
-
-    for round_idx, (found, terms_snap) in enumerate(zip(reach_rounds, term_snaps), start=2):
-        cur_added: list[str] = []
-        cur_via: list[dict] = []
-        seen_via: set[str] = set()
-        for idx, (var, via_rule) in enumerate(found, start=1):
-            reach_cur.append(var)
-            cur_added.append(var)
-            if via_rule.key() not in seen_via:
-                seen_via.add(via_rule.key())
-                cur_via.append(via_rule.to_dict())
-            vtags = {v: "reach" for v in reach_cur}
-            snap = completed2 + [{
-                "round": round_idx,
-                "added": list(cur_added),
-                "via": list(cur_via),
-                "set": list(reach_cur),
-            }]
-            sub = f" ({idx}/{len(found)})" if len(found) > 1 else ""
+        elif kind == "useless_lemma2":
+            g = ev["grammar"]
+            start = g.start
+            completed2 = [{"round": 1, "added": [start], "via": [], "set": [start]}]
             rec.push(
                 3,
                 g,
                 g,
-                f"Bổ đề 2 (dẫn ra từ {fmt_sym(g.start)}) · Vòng {round_idx}{sub}: thêm {fmt_sym(var)}",
+                f"Bổ đề 2 (dẫn ra từ {fmt_sym(start)}) · Vòng 1: đặt V' = {{ {start} }}",
                 {
                     "type": "rounds",
                     "setName": "lemma2",
-                    "rounds": snap,
-                    "termsSet": list(terms_snap),
+                    "rounds": list(completed2),
+                    "termsSet": [],
                     "done": False,
-                    "activeVar": var,
+                    "activeVar": start,
                 },
-                focus=[via_rule.key()],
+                var_tags={start: "reach"},
+            )
+            _push_round_frames(
+                rec,
+                3,
+                g,
+                "lemma2",
+                f"Bổ đề 2 (dẫn ra từ {fmt_sym(start)})",
+                "reach",
+                ev["rounds"],
+                ev["reachable"],
+                start_round=2,
+                initial_cur=[start],
+                initial_completed=completed2,
+                stop_extra_tags={v: "unreach" for v in ev["unreach_vars"]},
+                term_snaps=ev["term_snaps"],
+                final_terms=ev["terms"],
+                dedup_via=True,
+            )
+        elif kind == "useless_remove_unreach":
+            unreach_var = ev["var"]
+            idx, total = ev["index"], ev["total"]
+            vtags = {v: "reach" for v in ev["reachable"]}
+            for v in ev["unreach_vars"][idx:]:
+                vtags[v] = "unreach"
+            sub = f" ({idx + 1}/{total})" if total > 1 else ""
+            rec.push(
+                3,
+                ev["prev"],
+                ev["next"],
+                f"Bổ đề 2 · Loại biến {fmt_sym(unreach_var)} (∉ V'){sub}",
+                {
+                    "type": "varDelete",
+                    "kind": "unreach",
+                    "v": unreach_var,
+                    "removed": [r.to_dict() for r in ev["removed"]],
+                    "progress": [idx + 1, total],
+                },
                 var_tags=vtags,
             )
-        completed2.append({
-            "round": round_idx,
-            "added": list(cur_added),
-            "via": list(cur_via),
-            "set": list(reach_cur),
-        })
 
-    stop2 = len(reach_rounds) + 2
-    used_vars, _ = g.used_symbols()
-    unreach_vars = [v for v in used_vars if v not in reach_all]
-    vtags2 = {v: "reach" for v in reach_all}
-    for v in unreach_vars:
-        vtags2[v] = "unreach"
-    rec.push(
-        3,
-        g,
-        g,
-        f"Bổ đề 2 (dẫn ra từ {fmt_sym(g.start)}) · Vòng {stop2}: không thêm được → dừng",
-        {
-            "type": "rounds",
-            "setName": "lemma2",
-            "rounds": completed2 + [{"round": stop2, "added": [], "via": [], "set": list(reach_all)}],
-            "termsSet": list(terms_all),
-            "done": True,
-            "activeVar": None,
-        },
-        var_tags=vtags2,
-    )
-
-    for idx, unreach_var in enumerate(unreach_vars):
-        next_g = g.clone()
-        removed = [r.to_dict() for r in g.rules if r.lhs == unreach_var or unreach_var in r.rhs]
-        next_g.remove_rules(lambda r, target=unreach_var: r.lhs == target or target in r.rhs)
-        vtags = {v: "reach" for v in reach_all}
-        for v in unreach_vars[idx:]:
-            vtags[v] = "unreach"
-        sub = f" ({idx + 1}/{len(unreach_vars)})" if len(unreach_vars) > 1 else ""
-        rec.push(
-            3,
-            g,
-            next_g,
-            f"Bổ đề 2 · Loại biến {fmt_sym(unreach_var)} (∉ V'){sub}",
-            {
-                "type": "varDelete",
-                "kind": "unreach",
-                "v": unreach_var,
-                "removed": removed,
-                "progress": [idx + 1, len(unreach_vars)],
-            },
-            var_tags=vtags,
-        )
-        g = next_g
-    return g
+    return eliminate_useless(g0, on_event=on_event)
 
 
 def _record_term(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
-    g = g0.clone()
-    targets = [r for r in g.rules if len(r.rhs) >= 2 and any(not g.is_var(s) for s in r.rhs)]
-    if not targets:
-        rec.push(
-            4,
-            g,
-            g,
-            "Không có ký hiệu kết thúc trong luật dài (≥ 2)",
-            {"type": "skip", "text": "Không cần tạo biến phụ C_a — bỏ qua bước này."},
-        )
-        return g
+    done_rows: list[dict] = []
 
-    terms: list[str] = []
-    for r in targets:
-        for s in r.rhs:
-            if not g.is_var(s) and s not in terms:
-                terms.append(s)
-    terms.sort()
-
-    rec.push(
-        4,
-        g,
-        g,
-        "Nhận diện ký hiệu kết thúc trong luật dài (≥ 2)",
-        {"type": "termIntro", "terms": terms, "count": len(targets)},
-        focus=[r.key() for r in targets],
-        tags={r.key(): "term" for r in targets},
-    )
-
-    for term in terms:
-        helper = unique_var_name(f"C_{term}", used)
-        with_helper = g.clone()
-        with_helper.vars.append(helper)
-        with_helper.helpers.append(helper)
-        helper_rule = Rule(helper, (term,))
-        with_helper.add_rule(helper_rule)
-        rec.push(
-            4,
-            g,
-            with_helper,
-            f"Tạo biến phụ mới {fmt_rule(helper_rule)}",
-            {"type": "term", "a": term, "Ca": helper, "rows": [], "activeIdx": -1},
-        )
-        g = with_helper
-
-        matching = [r for r in g.rules if r.lhs != helper and len(r.rhs) >= 2 and term in r.rhs]
-        done_rows: list[dict] = []
-        for idx, rule in enumerate(matching):
-            next_g = g.clone()
-            after_rhs = tuple(helper if s == term else s for s in rule.rhs)
-            next_g.replace_rule(rule, Rule(rule.lhs, after_rhs))
-            done_rows.append({"lhs": rule.lhs, "before": list(rule.rhs), "after": list(after_rhs)})
-            sub = f" ({idx + 1}/{len(matching)})" if len(matching) > 1 else ""
+    def on_event(kind: str, ev: dict) -> None:
+        nonlocal done_rows
+        if kind == "term_skip":
+            g = ev["grammar"]
             rec.push(
                 4,
                 g,
-                next_g,
-                f"Thay {fmt_sym(term)} → {fmt_sym(helper)}{sub} trong {fmt_rule(rule)}",
-                {"type": "term", "a": term, "Ca": helper, "rows": list(done_rows), "activeIdx": idx},
-                focus=[helper_rule.key()],
+                g,
+                "Không có ký hiệu kết thúc trong luật dài (≥ 2)",
+                {"type": "skip", "text": "Không cần tạo biến phụ C_a — bỏ qua bước này."},
             )
-            g = next_g
-    return g
+        elif kind == "term_intro":
+            g = ev["grammar"]
+            targets = ev["targets"]
+            rec.push(
+                4,
+                g,
+                g,
+                "Nhận diện ký hiệu kết thúc trong luật dài (≥ 2)",
+                {"type": "termIntro", "terms": ev["terms"], "count": len(targets)},
+                focus=[r.key() for r in targets],
+                tags={r.key(): "term" for r in targets},
+            )
+        elif kind == "term_create":
+            done_rows = []
+            helper_rule = ev["helper_rule"]
+            rec.push(
+                4,
+                ev["prev"],
+                ev["next"],
+                f"Tạo biến phụ mới {fmt_rule(helper_rule)}",
+                {"type": "term", "a": ev["term"], "Ca": ev["helper"], "rows": [], "activeIdx": -1},
+            )
+        elif kind == "term_replace":
+            rule = ev["rule"]
+            after_rhs = ev["after_rhs"]
+            idx, total = ev["index"], ev["total"]
+            done_rows.append({"lhs": rule.lhs, "before": list(rule.rhs), "after": list(after_rhs)})
+            sub = f" ({idx + 1}/{total})" if total > 1 else ""
+            rec.push(
+                4,
+                ev["prev"],
+                ev["next"],
+                f"Thay {fmt_sym(ev['term'])} → {fmt_sym(ev['helper'])}{sub} trong {fmt_rule(rule)}",
+                {"type": "term", "a": ev["term"], "Ca": ev["helper"], "rows": list(done_rows), "activeIdx": idx},
+                focus=[ev["helper_rule"].key()],
+            )
+
+    return isolate_terminals(g0, used=used, on_event=on_event)
 
 
 def _record_bin(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
-    g = g0.clone()
-    long_rules = [r for r in g.rules if len(r.rhs) >= 3]
-    if not long_rules:
-        rec.push(
-            5,
-            g,
-            g,
-            "Không có luật dài (vế phải ≥ 3 ký hiệu)",
-            {"type": "skip", "text": "Mọi vế phải đã dài tối đa 2 — bỏ qua bước này."},
-        )
-        return g
+    chain: list[dict] = []
 
-    rec.push(
-        5,
-        g,
-        g,
-        "Nhận diện các luật dài (vế phải ≥ 3 ký hiệu)",
-        {"type": "binIntro", "count": len(long_rules)},
-        focus=[r.key() for r in long_rules],
-        tags={r.key(): "long" for r in long_rules},
-    )
-
-    suffix_helper: dict[tuple[str, ...], str] = {}
-    counter = 1
-
-    def next_helper() -> str:
-        nonlocal counter
-        while True:
-            name = f"D{counter}"
-            counter += 1
-            if name not in used:
-                used.add(name)
-                return name
-
-    for rule in long_rules:
-        rec.push(
-            5,
-            g,
-            g,
-            f"Xét luật dài {fmt_rule(rule)}",
-            {
-                "type": "bin",
-                "origLhs": rule.lhs,
-                "origRhs": list(rule.rhs),
-                "chain": [],
-                "pending": rule.to_dict(),
-                "activeD": None,
-            },
-            focus=[rule.key()],
-        )
-
-        chain: list[dict] = []
-        cur_lhs = rule.lhs
-        cur_rhs = rule.rhs
-        step_num = 1
-        total_splits = len(rule.rhs) - 2
-
-        while len(cur_rhs) > 2:
-            head, tail = cur_rhs[0], cur_rhs[1:]
-            next_g = g.clone()
-            sub = f" · Bước {step_num}/{total_splits}" if total_splits > 1 else ""
-
-            if tail in suffix_helper:
-                helper = suffix_helper[tail]
-                new_rule = Rule(cur_lhs, (head, helper))
-                next_g.replace_rule(Rule(cur_lhs, cur_rhs), new_rule)
-                chain.append(new_rule.to_dict())
-                rec.push(
-                    5,
-                    g,
-                    next_g,
-                    f"Tách {fmt_rule(rule)}{sub}: dùng lại {fmt_sym(helper)}",
-                    {
-                        "type": "bin",
-                        "origLhs": rule.lhs,
-                        "origRhs": list(rule.rhs),
-                        "chain": list(chain),
-                        "pending": None,
-                        "activeD": helper,
-                    },
-                )
-                g = next_g
-                break
-
-            helper = next_helper()
-            suffix_helper[tail] = helper
-            next_g.vars.append(helper)
-            next_g.helpers.append(helper)
-            head_rule = Rule(cur_lhs, (head, helper))
-            tail_rule = Rule(helper, tail)
-            next_g.replace_rule(Rule(cur_lhs, cur_rhs), head_rule)
-            next_g.add_rule(tail_rule)
-            chain.append(head_rule.to_dict())
-
-            is_last = len(tail) == 2
-            shown_chain = chain + [tail_rule.to_dict()] if is_last else list(chain)
-            pending = None if is_last else tail_rule.to_dict()
+    def on_event(kind: str, ev: dict) -> None:
+        nonlocal chain
+        if kind == "bin_skip":
+            g = ev["grammar"]
             rec.push(
                 5,
                 g,
-                next_g,
-                f"Tách {fmt_rule(rule)}{sub}: đặt {fmt_rule(tail_rule)}",
+                g,
+                "Không có luật dài (vế phải ≥ 3 ký hiệu)",
+                {"type": "skip", "text": "Mọi vế phải đã dài tối đa 2 — bỏ qua bước này."},
+            )
+        elif kind == "bin_intro":
+            g = ev["grammar"]
+            long_rules = ev["long_rules"]
+            rec.push(
+                5,
+                g,
+                g,
+                "Nhận diện các luật dài (vế phải ≥ 3 ký hiệu)",
+                {"type": "binIntro", "count": len(long_rules)},
+                focus=[r.key() for r in long_rules],
+                tags={r.key(): "long" for r in long_rules},
+            )
+        elif kind == "bin_rule_start":
+            chain = []
+            rule = ev["rule"]
+            g = ev["grammar"]
+            rec.push(
+                5,
+                g,
+                g,
+                f"Xét luật dài {fmt_rule(rule)}",
                 {
                     "type": "bin",
                     "origLhs": rule.lhs,
                     "origRhs": list(rule.rhs),
+                    "chain": [],
+                    "pending": rule.to_dict(),
+                    "activeD": None,
+                },
+                focus=[rule.key()],
+            )
+        elif kind == "bin_split":
+            orig_rule = ev["orig_rule"]
+            head_rule = ev["head_rule"]
+            tail_rule = ev["tail_rule"]
+            is_last = ev["is_last"]
+            chain.append(head_rule.to_dict())
+            shown_chain = chain + [tail_rule.to_dict()] if is_last else list(chain)
+            pending = None if is_last else tail_rule.to_dict()
+            step_num, total_splits = ev["step_num"], ev["total_splits"]
+            sub = f" · Bước {step_num}/{total_splits}" if total_splits > 1 else ""
+            rec.push(
+                5,
+                ev["prev"],
+                ev["next"],
+                f"Tách {fmt_rule(orig_rule)}{sub}: đặt {fmt_rule(tail_rule)}",
+                {
+                    "type": "bin",
+                    "origLhs": orig_rule.lhs,
+                    "origRhs": list(orig_rule.rhs),
                     "chain": shown_chain,
                     "pending": pending,
-                    "activeD": helper,
+                    "activeD": ev["helper"],
                 },
             )
-            g = next_g
-            cur_lhs = helper
-            cur_rhs = tail
-            step_num += 1
-    return g
+
+    return binarize_long_rules(g0, used=used, on_event=on_event)
 
 
 def _record_done(rec: Recorder, g: Grammar, snapshots: list[dict]) -> None:
@@ -893,6 +741,7 @@ def _snapshot(stage: int, label: str, g: Grammar) -> dict:
 
 
 def build_trace(text: str) -> dict:
+    """Phân tích văn phạm đầu vào và tạo chuỗi khung hình minh họa đủ 5 bước sang CNF."""
     g0, errors = parse_grammar(text)
     if g0 is None:
         return {"ok": False, "errors": errors}

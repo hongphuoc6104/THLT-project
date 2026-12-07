@@ -49,19 +49,72 @@ def lemma2_reachable(
     return reachable, reachable_terms, var_rounds, term_snapshots
 
 
-def eliminate_useless(grammar: Grammar) -> Grammar:
+def eliminate_useless(grammar: Grammar, on_event=None) -> Grammar:
+    """Loại bỏ ký hiệu vô ích theo thứ tự Bổ đề 1 rồi Bổ đề 2 (Định lý 5.2)."""
     g = grammar.clone()
-    generating, _ = lemma1_generating(g)
+    if on_event is not None:
+        on_event("useless_intro", {"grammar": g.clone()})
+
+    generating, gen_rounds = lemma1_generating(g)
+    used_vars, _ = g.used_symbols()
+    dead_vars = [v for v in used_vars if v not in generating]
+    if on_event is not None:
+        on_event("useless_lemma1", {
+            "grammar": g.clone(),
+            "generating": generating,
+            "rounds": gen_rounds,
+            "dead_vars": dead_vars,
+        })
+
     if g.start not in generating:
+        prev_g = g.clone() if on_event is not None else None
         g.rules = []
+        if on_event is not None:
+            on_event("useless_empty", {"prev": prev_g, "next": g.clone(), "start": g.start})
         return g
 
-    used_vars, _ = g.used_symbols()
-    for var in [v for v in used_vars if v not in generating]:
-        g.remove_rules(lambda r, target=var: r.lhs == target or target in r.rhs)
+    for idx, dead_var in enumerate(dead_vars):
+        prev_g = g.clone() if on_event is not None else None
+        removed = [r for r in g.rules if r.lhs == dead_var or dead_var in r.rhs] if on_event is not None else []
+        g.remove_rules(lambda r, target=dead_var: r.lhs == target or target in r.rhs)
+        if on_event is not None:
+            on_event("useless_remove_dead", {
+                "prev": prev_g,
+                "next": g.clone(),
+                "var": dead_var,
+                "removed": removed,
+                "index": idx,
+                "total": len(dead_vars),
+                "generating": generating,
+                "dead_vars": dead_vars,
+            })
 
-    reachable, _, _, _ = lemma2_reachable(g)
+    reachable, terms_all, reach_rounds, term_snaps = lemma2_reachable(g)
     used_vars, _ = g.used_symbols()
-    for var in [v for v in used_vars if v not in reachable]:
-        g.remove_rules(lambda r, target=var: r.lhs == target or target in r.rhs)
+    unreach_vars = [v for v in used_vars if v not in reachable]
+    if on_event is not None:
+        on_event("useless_lemma2", {
+            "grammar": g.clone(),
+            "reachable": reachable,
+            "terms": terms_all,
+            "rounds": reach_rounds,
+            "term_snaps": term_snaps,
+            "unreach_vars": unreach_vars,
+        })
+
+    for idx, unreach_var in enumerate(unreach_vars):
+        prev_g = g.clone() if on_event is not None else None
+        removed = [r for r in g.rules if r.lhs == unreach_var or unreach_var in r.rhs] if on_event is not None else []
+        g.remove_rules(lambda r, target=unreach_var: r.lhs == target or target in r.rhs)
+        if on_event is not None:
+            on_event("useless_remove_unreach", {
+                "prev": prev_g,
+                "next": g.clone(),
+                "var": unreach_var,
+                "removed": removed,
+                "index": idx,
+                "total": len(unreach_vars),
+                "reachable": reachable,
+                "unreach_vars": unreach_vars,
+            })
     return g

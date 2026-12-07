@@ -49,24 +49,54 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path in ("/", "/present.html"):
+        if path == "/":
             self.path = "/index.html"
         super().do_GET()
+
+    def _send_json(self, status: int, data: dict) -> None:
+        raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
     def do_POST(self):
         if self.path.split("?", 1)[0] != "/api/build":
             self.send_error(404, "Not Found")
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-        payload = json.loads(body or "{}")
-        result = build_trace(payload.get("text", ""))
-        raw = json.dumps(result, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            self._send_json(400, {"ok": False, "errors": ["Header Content-Length không hợp lệ."]})
+            return
+        if length < 0:
+            self._send_json(400, {"ok": False, "errors": ["Header Content-Length không hợp lệ."]})
+            return
+        try:
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            body = raw_body.decode("utf-8")
+        except UnicodeDecodeError:
+            self._send_json(400, {"ok": False, "errors": ["Dữ liệu gửi lên không phải UTF-8 hợp lệ."]})
+            return
+        try:
+            payload = json.loads(body or "{}")
+        except json.JSONDecodeError:
+            self._send_json(400, {"ok": False, "errors": ["Dữ liệu JSON không hợp lệ."]})
+            return
+        if not isinstance(payload, dict):
+            self._send_json(400, {"ok": False, "errors": ["Payload JSON phải là một đối tượng (object)."]})
+            return
+        text = payload.get("text", "")
+        if not isinstance(text, str):
+            self._send_json(400, {"ok": False, "errors": ['Trường "text" phải là chuỗi văn bản.']})
+            return
+        try:
+            result = build_trace(text)
+        except Exception as exc:
+            self._send_json(500, {"ok": False, "errors": [f"Lỗi xử lý máy chủ: {exc}"]})
+            return
+        self._send_json(200, result)
 
 
 class Server(http.server.ThreadingHTTPServer):

@@ -6,6 +6,14 @@
 
   const DEFAULT_GRAMMAR = 'S -> AbB | E | aF\nA -> aA | ε\nB -> b\nE -> B\nF -> aF\nG -> a';
 
+  const PRESETS = [
+    { label: 'Đa vi phạm (Mặc định)', text: DEFAULT_GRAMMAR },
+    { label: 'Chu trình đơn vị', text: 'S -> A | B\nA -> C | D\nB -> D | E\nC -> S | a | ε\nD -> S | b' },
+    { label: 'Biểu thức số học', text: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | a' },
+    { label: 'Nhiều biến rỗng', text: 'S -> AB\nA -> aA | ε\nB -> bB | ε' },
+    { label: 'Suy biến rỗng', text: 'S -> aS\nA -> a' }
+  ];
+
   const TAG_LABEL = {
     eps: 'ε', unit: 'đơn vị', term: 'có kết thúc', long: 'dài ≥ 3', termlong: 'kết thúc + dài',
     ok: '✓', okBC: 'A → BC', okA: 'A → a', keep: 'giữ'
@@ -41,7 +49,8 @@
     prevVarTags: {},
     vars: new Set(),
     helpers: new Set(),
-    inputError: null
+    inputError: null,
+    fileName: ''
   };
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -151,7 +160,8 @@
     switch (p.type) {
       case 'rounds': return `rounds:${f.stage}:${p.setName}`;
       case 'combos': return `combos:${p.ruleId}`;
-      case 'unitGraph': return `unitGraph:${f.stage}`;
+      case 'unitClosure':
+      case 'unitGraph': return `unitClosure:${f.stage}`;
       case 'copy': return `copy:${p.A}`;
       case 'term': return `term:${p.Ca}`;
       case 'bin': return `bin:${p.origLhs}:${(p.origRhs || []).join(' ')}`;
@@ -332,6 +342,7 @@
       case 'varDelete': return panelVarDelete(p, f.varTags);
       case 'note': return panelNote(p);
       case 'skip': return `<div class="skip anim-pop"><b>✓</b><span>${rich(p.text)}</span></div>`;
+      case 'unitClosure':
       case 'unitGraph': return panelUnit(p);
       case 'copy': return panelCopy(p);
       case 'uselessIntro': return panelUselessIntro();
@@ -347,11 +358,21 @@
   function panelInput() {
     const err = state.inputError
       ? `<div class="err">${state.inputError.map(esc).join('<br>')}</div>` : '';
+    const norm = state.text.trim();
+    const presetsHTML = PRESETS.map((pr, idx) => {
+      const isCur = norm === pr.text.trim();
+      return `<button type="button" class="chip ${isCur ? 'is-cur' : ''}" data-preset="${idx}">${esc(pr.label)}</button>`;
+    }).join('');
+    const fileInfo = state.fileName ? `Đã mở: ${esc(state.fileName)}` : '';
     return `<div class="input-wrap">
+      <div class="preset-bar"><span>Mẫu nhanh:</span>${presetsHTML}</div>
       <textarea id="gin" spellcheck="false" aria-label="Văn phạm">${esc(state.text)}</textarea>
-      ${err}
+      <div id="input-err">${err}</div>
       <div class="row">
-        <button class="btn" id="btn-run">Phân tích từng bước ▶</button>
+        <button type="button" class="btn" id="btn-run">Phân tích từng bước ▶</button>
+        <button type="button" class="btn sec" id="btn-file">Mở file .txt</button>
+        <input type="file" id="file-in" class="file-input" accept=".txt,.cfg,.grammar,text/plain" hidden />
+        <span id="file-info" class="file-info">${fileInfo}</span>
       </div>
     </div>`;
   }
@@ -498,6 +519,14 @@
   }
 
   function panelUnit(p) {
+    const units = p.units || (p.edges || []).map(e => ({ lhs: e[0], rhs: [e[1]] }));
+    const inActive = new Set(p.activeSet || []);
+    const hasFilter = inActive.size > 0;
+    const unitsHTML = units.map(u => {
+      const isRel = !hasFilter || (inActive.has(u.lhs) && inActive.has(u.rhs[0]));
+      const cls = ['unit-rule-chip', hasFilter ? (isRel ? 'is-active' : 'is-dim') : ''].filter(Boolean).join(' ');
+      return `<span class="${cls}">${ruleHTML(u.lhs, u.rhs)}</span>`;
+    }).join('');
     const trivialRow = p.rows && p.trivialVars && p.trivialVars.length
       ? `<div class="delta-row">${p.trivialVars.map(v => `<span class="frag">Δ<sub>${varInner(v)}</sub> = {${varInner(v)}}</span>`).join('<span class="op">·</span>')}</div>`
       : '';
@@ -510,63 +539,13 @@
           </div>`;
         }).join('')}${trivialRow}</div>`
       : '';
-    return `<div class="panel-hint">Đồ thị luật đơn vị · Δ<sub>A</sub>: các biến đi tới được từ A chỉ qua luật đơn vị</div><div class="figure">${unitGraphSVG(p.edges, p.activeVar, p.activeSet)}</div>${rows}`;
+    return `<div class="panel-hint">Tập Δ<sub>A</sub> = { B ∈ V | A ⇒<sup>*</sup> B chỉ qua luật đơn vị }</div><div class="unit-rules-list">${unitsHTML}</div>${rows}`;
   }
 
   function svgLabel(s) {
     const m = s.match(/^([A-Z])([0-9]*)('*)(?:_(.+))?$/);
     if (!m || (!m[2] && !m[4])) return esc(s);
     return `${esc(m[1])}<tspan class="sub" dy="5">${esc(m[2] + m[3] + (m[4] || ''))}</tspan>`;
-  }
-
-  function unitGraphSVG(edges, activeVar, activeSet) {
-    const nodes = [];
-    edges.forEach(([a, b]) => { [a, b].forEach(v => { if (nodes.indexOf(v) === -1) nodes.push(v); }); });
-    const W = 480, H = nodes.length <= 3 ? 170 : 260, R = 24;
-    const pos = {};
-    if (nodes.length <= 3) {
-      nodes.forEach((v, i) => { pos[v] = { x: W / 2 + (i - (nodes.length - 1) / 2) * 160, y: H / 2 }; });
-    } else {
-      nodes.forEach((v, i) => {
-        const a = -Math.PI / 2 + (i * 2 * Math.PI) / nodes.length;
-        pos[v] = { x: W / 2 + Math.cos(a) * 160, y: H / 2 + Math.sin(a) * 96 };
-      });
-    }
-    const inActive = new Set(activeSet || []);
-    const hasFilter = inActive.size > 0;
-
-    const lines = edges.filter(([a, b]) => a !== b).map(([a, b]) => {
-      const p = pos[a], q = pos[b];
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
-      const ux = dx / d, uy = dy / d;
-      const bend = edges.some(([x, y]) => x === b && y === a) ? 18 : 0;
-      const sx = p.x + ux * R, sy = p.y + uy * R, ex = q.x - ux * (R + 5), ey = q.y - uy * (R + 5);
-      const mx = (sx + ex) / 2 - uy * bend, my = (sy + ey) / 2 + ux * bend;
-      const isEdgeActive = !hasFilter || (inActive.has(a) && inActive.has(b));
-      const cls = ['svg-edge', isEdgeActive ? (hasFilter ? 'edge-hi' : '') : 'edge-dim'].filter(Boolean).join(' ');
-      return `<path class="${cls}" d="M${sx},${sy} Q${mx},${my} ${ex},${ey}" marker-end="url(#${isEdgeActive && hasFilter ? 'arrow-hi' : 'arrow'})"/>`;
-    }).join('');
-
-    const circles = nodes.map(v => {
-      const cls = ['svg-node'];
-      if (state.helpers.has(v)) cls.push('h');
-      if (hasFilter) {
-        if (v === activeVar) cls.push('node-src');
-        else if (inActive.has(v)) cls.push('node-reach');
-        else cls.push('node-dim');
-      }
-      return `<g class="${cls.join(' ')}">
-        <circle cx="${pos[v].x}" cy="${pos[v].y}" r="${R}"/>
-        <text x="${pos[v].x}" y="${pos[v].y}">${svgLabel(v)}</text></g>`;
-    }).join('');
-
-    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="Đồ thị luật đơn vị">
-      <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#7aa6f5"/></marker>
-        <marker id="arrow-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#1f5edb"/></marker>
-      </defs>${lines}${circles}</svg>`;
   }
 
   function panelCopy(p) {
@@ -705,20 +684,110 @@
   function panelSummary(p) {
     const rows = p.snapshots.map(s => `<tr><td>${s.stage}</td><td>${esc(s.label)}</td><td>${s.vars.length ? setHTML(s.vars) : '∅'}</td><td class="c mono">${s.ruleCount}</td></tr>`).join('');
     const ok = state.trace.isCNF;
+    const isEmpty = p.snapshots.length > 0 && p.snapshots[p.snapshots.length - 1].ruleCount === 0;
+    const banner = isEmpty
+      ? `<div class="note warn"><h3>Ngôn ngữ khác rỗng là tập rỗng: L(G) \\ {ε} = ∅ (không còn luật sinh nào)</h3></div>`
+      : `<div class="note ${ok ? 'done' : 'warn'}"><h3>${ok ? '✓ Đạt dạng chuẩn Chomsky (CNF) — mọi luật có dạng A → BC hoặc A → a' : '✕ Chưa đạt CNF'}</h3></div>`;
     return `<table class="tbl">
         <thead><tr><th>#</th><th>Bước biến đổi</th><th>Tập biến V</th><th class="c">Số luật</th></tr></thead>
         <tbody>${rows}</tbody></table>
-      <div class="note ${ok ? 'done' : 'warn'}"><h3>${ok ? '✓ Đạt dạng chuẩn Chomsky (CNF) — mọi luật có dạng A → BC hoặc A → a' : '✕ Chưa đạt CNF'}</h3></div>`;
+      ${banner}`;
   }
 
   function bindPanel(f) {
     if (f.panel.type === 'input') {
       const ta = $('gin');
+      const errEl = $('input-err');
+      const fileInfoEl = $('file-info');
+      const chips = document.querySelectorAll('[data-preset]');
+
+      const setError = errs => {
+        state.inputError = errs;
+        if (errEl) errEl.innerHTML = errs ? `<div class="err">${errs.map(esc).join('<br>')}</div>` : '';
+      };
+      const setFileInfo = name => {
+        state.fileName = name || '';
+        if (fileInfoEl) fileInfoEl.textContent = name ? `Đã mở: ${name}` : '';
+      };
+      const syncChips = text => {
+        const norm = text.trim();
+        chips.forEach(b => {
+          const pr = PRESETS[+b.dataset.preset];
+          b.classList.toggle('is-cur', Boolean(pr && pr.text.trim() === norm));
+        });
+      };
+
       const submit = () => rebuild(ta.value, 1).then(ok => { if (ok) $('next').focus(); });
       $('btn-run').addEventListener('click', submit);
       ta.addEventListener('keydown', e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
       });
+      ta.addEventListener('input', () => {
+        state.text = ta.value;
+        setFileInfo('');
+        syncChips(ta.value);
+      });
+
+      chips.forEach(btn => btn.addEventListener('click', () => {
+        const pr = PRESETS[+btn.dataset.preset];
+        if (!pr) return;
+        ta.value = pr.text;
+        state.text = pr.text;
+        setFileInfo('');
+        setError(null);
+        try { localStorage.setItem('cnf-present-grammar', pr.text); } catch (_) {}
+        chips.forEach(b => b.classList.toggle('is-cur', b === btn));
+        ta.focus();
+      }));
+
+      const fileBtn = $('btn-file');
+      const fileInput = $('file-in');
+      if (fileBtn && fileInput) {
+        fileBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', () => {
+          const file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          if (file.size > 512 * 1024) {
+            fileInput.value = '';
+            setFileInfo('');
+            setError([`Tệp "${file.name}" quá lớn (tối đa 512 KB).`]);
+            return;
+          }
+          if (typeof FileReader === 'undefined') {
+            fileInput.value = '';
+            setError(['Trình duyệt không hỗ trợ đọc tệp (FileReader).']);
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            const raw = typeof reader.result === 'string' ? reader.result : '';
+            const content = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+            if (content.indexOf('\0') !== -1) {
+              setFileInfo('');
+              setError([`Tệp "${file.name}" không phải tệp văn bản UTF-8 hợp lệ.`]);
+              return;
+            }
+            if (!content.trim()) {
+              setFileInfo('');
+              setError([`Tệp "${file.name}" trống (không có nội dung).`]);
+              return;
+            }
+            ta.value = content;
+            state.text = content;
+            setFileInfo(file.name);
+            setError(null);
+            try { localStorage.setItem('cnf-present-grammar', content); } catch (_) {}
+            syncChips(content);
+            if ($('gin') === ta) ta.focus();
+          };
+          reader.onerror = () => {
+            setFileInfo('');
+            setError([`Không đọc được tệp "${file.name}".`]);
+          };
+          reader.readAsText(file, 'UTF-8');
+          fileInput.value = '';
+        });
+      }
     }
   }
 
@@ -746,10 +815,19 @@
   $('next').addEventListener('click', () => go(state.idx + 1));
   $('btn-full').addEventListener('click', toggleFull);
 
+  let urlGrammar = null;
+  const rawSearch = (typeof location !== 'undefined' && location.search) ? location.search : '';
+  if (rawSearch) {
+    const m = rawSearch.match(/[?&]g=([^&]*)/);
+    if (m) {
+      try { urlGrammar = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (_) {}
+    }
+  }
   let saved = null;
   try { saved = localStorage.getItem('cnf-present-grammar'); } catch (_) {}
   const startIdx = parseInt((location.hash || '').slice(1), 10) || 0;
   (async () => {
+    if (urlGrammar !== null && await rebuild(urlGrammar, startIdx)) return;
     if (!(saved && await rebuild(saved, startIdx))) {
       await rebuild(DEFAULT_GRAMMAR, startIdx);
     }

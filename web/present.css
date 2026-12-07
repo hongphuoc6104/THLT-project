@@ -555,18 +555,24 @@ button { font: inherit; cursor: pointer; }
 .st-exists { background: #eef0f3; color: var(--muted); }
 .st-empty { background: var(--del-bg); color: var(--del); }
 
-/* Đồ thị đơn vị & cây nhị phân */
+/* Tập luật đơn vị & cây tách nhị phân */
+.unit-rules-list { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
+.unit-rule-chip {
+  padding: 0.35rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #faf9f6;
+  font-family: var(--mono);
+  font-size: 1.15rem;
+  transition: opacity 0.25s, border-color 0.25s, background 0.25s;
+}
+.unit-rule-chip.is-active { background: var(--accent-soft); border-color: #b9cdf6; }
+.unit-rule-chip.is-dim { opacity: 0.35; }
 .figure { display: flex; justify-content: center; align-items: center; }
 .figure svg { max-width: 100%; height: auto; overflow: visible; }
-.svg-edge { stroke: #7aa6f5; stroke-width: 2.4; fill: none; transition: opacity 0.3s, stroke 0.3s; }
-.svg-edge.edge-hi { stroke: var(--accent); stroke-width: 3; }
-.svg-edge.edge-dim { opacity: 0.25; }
 .svg-node { transition: opacity 0.3s, transform 0.3s; transform-box: fill-box; transform-origin: center; }
 .svg-node circle { fill: #fff; stroke: var(--ink); stroke-width: 2.2; transition: fill 0.3s, stroke 0.3s; }
 .svg-node.h circle { stroke: var(--helper); }
-.svg-node.node-src circle { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 3; }
-.svg-node.node-reach circle { fill: #eff6ff; stroke: var(--accent); }
-.svg-node.node-dim { opacity: 0.3; }
 .svg-node.ghost-node { opacity: 0.45; }
 .svg-node.ghost-node circle { stroke-dasharray: 4 3; }
 .svg-node.node-pop { animation: nodePop 0.42s var(--ease-out) both; }
@@ -777,9 +783,12 @@ button { font: inherit; cursor: pointer; }
   padding: 0.3rem 0.8rem;
   font-size: 0.85rem;
   color: var(--ink);
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip.is-cur { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .chip.bad { color: var(--del); }
+.preset-bar { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
 .row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .btn {
   border: none;
@@ -794,6 +803,10 @@ button { font: inherit; cursor: pointer; }
 .btn:hover { filter: brightness(1.08); }
 .btn:active { transform: scale(0.98); }
 .btn.sec { background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); }
+.btn.sec:hover { filter: none; border-color: var(--accent); color: var(--accent); }
+.file-input { display: none; }
+.file-info { font-size: 0.85rem; color: var(--muted); font-family: var(--mono); }
+.file-info:empty, #input-err:empty { display: none; }
 .err { color: var(--del); background: var(--del-bg); padding: 0.6rem 0.9rem; border-radius: 10px; font-size: 0.95rem; }
 
 /* CYK */

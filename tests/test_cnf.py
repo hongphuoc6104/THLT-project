@@ -4,6 +4,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+import unittest.mock
+import urllib.error
 import urllib.request
 
 from app import AppHandler
@@ -148,6 +150,11 @@ def test_core_and_all_samples_preserve_nonempty_language():
             if frame["stage"] >= 2:
                 assert all(len(r.rhs) > 0 for r in fg.rules), f"{name}: eps rule after stage 1"
 
+        final_g = grammar_from_view(trace["frames"][-1], all_vars)
+        assert [r.key() for r in final_g.rules] == [r.key() for r in cnf.rules], (
+            f"{name}: build_trace final frame mismatch against convert_to_cnf"
+        )
+
 
 def test_empty_languages():
     assert len(convert_to_cnf(parse_grammar(SAMPLES["empty"])[0]).rules) == 0
@@ -179,6 +186,11 @@ def test_core_slide_algorithms_explicitly():
     assert set(t_reach) == {"a", "b", "e"}
     assert "F" not in v_reach and "G" not in v_reach
 
+    cnf_expr = convert_to_cnf(g_unit)
+    assert is_cnf(cnf_expr)
+    assert cnf_expr.helpers[-6:] == ["D1", "D2", "D3", "D4", "D5", "D6"]
+    assert len(cnf_expr.rules) == 19
+
 
 def test_parse_errors_and_digit_terminals():
     assert parse_grammar("AB -> a")[0] is None
@@ -196,10 +208,46 @@ def test_http_server_routes_and_api():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        for path in ("/", "/present.html", "/present.css", "/present_ui.js"):
+        for path in ("/", "/present.css", "/present_ui.js"):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as res:
                 assert res.status == 200
                 assert len(res.read()) > 100
+
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/present.html", timeout=5)
+            raise AssertionError("/present.html should have been removed")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+
+        for bad_body in (b"{not-json", b"[1, 2]", b'{"text": 123}', b"\xff\xfe"):
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/build",
+                data=bad_body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(bad_req, timeout=5)
+                raise AssertionError(f"Expected HTTP 400 for {bad_body!r}")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+                err_data = json.loads(exc.read().decode("utf-8"))
+                assert err_data["ok"] is False and err_data["errors"]
+
+        with unittest.mock.patch("app.build_trace", side_effect=RuntimeError("boom")):
+            err_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/build",
+                data=json.dumps({"text": "S -> a"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(err_req, timeout=5)
+                raise AssertionError("Expected HTTP 500 on internal error")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 500
+                err_data = json.loads(exc.read().decode("utf-8"))
+                assert err_data["ok"] is False and err_data["errors"]
 
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/build",

@@ -25,8 +25,11 @@ def is_cnf(grammar: Grammar) -> bool:
 
 
 def convert_to_cnf(grammar: Grammar) -> Grammar:
+    used = set(grammar.vars)
+    for r in grammar.rules:
+        used.update(r.rhs)
     g1 = eliminate_epsilon(grammar)
     g2 = eliminate_unit(g1)
     g3 = eliminate_useless(g2)
-    g4 = isolate_terminals(g3)
-    return binarize_long_rules(g4)
+    g4 = isolate_terminals(g3, used=used)
+    return binarize_long_rules(g4, used=used)

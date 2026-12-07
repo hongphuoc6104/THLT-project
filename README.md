@@ -1,6 +1,6 @@
 # Chuyển đổi CFG → Dạng chuẩn Chomsky (CNF)
 
-Đề tài 8 — Tin học lý thuyết (Chương V, GV: Phạm Xuân Hiền).
+Nhóm 10 — Tin học lý thuyết (CT121, GVHD: ThS. Phạm Xuân Hiền).
 
 ## Cấu trúc dự án (tách riêng Logic & Giao diện)
 
@@ -13,7 +13,7 @@
   - `core/step4_terminals.py`: `unique_var_name`, `isolate_terminals` — Định lý 5.5 Bước 2 ($C_a \to a$).
   - `core/step5_binarize.py`: `binarize_long_rules` — Định lý 5.5 Bước 3 ($D_1, D_2, \dots$).
   - `core/cnf.py`: `classify_rule`, `is_cnf`, `convert_to_cnf` (kiểm tra & chạy đủ 5 bước sang CNF).
-- `presenter/step_recorder.py`: đóng gói từng bước từ `core/` thành JSON khung hình cho trình chiếu.
+- `presenter/step_recorder.py`: gọi trực tiếp các hàm trong `core/` qua `on_event` để đóng gói từng bước thành JSON khung hình cho trình chiếu.
 - `web/`: giao diện web thuần HTML/CSS/JS (`index.html`, `present.css`, `present_ui.js`).
 - `app.py`: máy chủ HTTP Python phục vụ `web/` và API `POST /api/build`.
 

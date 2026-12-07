@@ -256,8 +256,6 @@ button { font: inherit; cursor: pointer; }
   text-transform: uppercase;
   color: var(--muted);
 }
-.gmeta { font-size: 0.85rem; color: var(--muted); font-family: var(--mono); }
-.gmeta b { color: var(--ink); font-weight: 700; }
 
 .grammar {
   flex: 1;
@@ -314,8 +312,7 @@ button { font: inherit; cursor: pointer; }
 .tag-unit { background: #e3ecfd; color: #1d4fb8; }
 .tag-term, .tag-termlong { background: #fde8dc; color: #a33a0b; }
 .tag-long { background: #efe7fd; color: #6328c9; }
-.tag-ok, .tag-okBC, .tag-okA { background: var(--new-bg); color: var(--new); }
-.tag-keep { background: #fff1d6; color: #9a5b00; }
+.tag-ok { background: var(--new-bg); color: var(--new); }
 
 /* ---------- Ký hiệu ---------- */
 .sym { padding: 0 0.02em; transition: color 0.25s, box-shadow 0.25s; }
@@ -351,11 +348,6 @@ button { font: inherit; cursor: pointer; }
   white-space: nowrap;
 }
 .gkey-item .sym { font-family: var(--mono); font-size: 0.95em; padding: 0 0.08em; }
-.panel-hint {
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-align: center;
-}
 
 .frag { font-family: var(--mono); font-size: 0.96em; white-space: nowrap; }
 
@@ -407,7 +399,6 @@ button { font: inherit; cursor: pointer; }
 .tbl tr.stop td { color: var(--muted); font-style: italic; }
 .tbl .c { text-align: center; }
 .tbl .r { text-align: right; }
-.muted-tag { font-size: 0.85rem; color: var(--muted); background: #f1f0eb; padding: 0.12rem 0.5rem; border-radius: 999px; }
 
 .bigset {
   font-family: var(--mono);
@@ -441,8 +432,6 @@ button { font: inherit; cursor: pointer; }
   border-radius: 999px;
 }
 .act-badge.act-del { background: var(--del-bg); color: var(--del); }
-.act-badge.act-new { background: var(--new-bg); color: var(--new); }
-.act-badge.act-keep { background: #fff1d6; color: #9a5b00; }
 .act-prog {
   font-family: var(--mono);
   font-size: 0.85rem;
@@ -463,12 +452,7 @@ button { font: inherit; cursor: pointer; }
   text-decoration: line-through 3px var(--del);
   animation: ruleDel 0.5s var(--ease-out) both;
 }
-.act-rule.is-new {
-  background: var(--new-bg);
-  box-shadow: inset 0 0 0 2px var(--new-ring);
-}
 .act-var { font-family: var(--mono); font-size: 2.8rem; line-height: 1.1; }
-.act-sub { color: var(--muted); font-size: 1rem; font-weight: 500; }
 .removed-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.55rem; margin-top: 0.3rem; }
 .removed-item {
   font-family: var(--mono);
@@ -526,18 +510,9 @@ button { font: inherit; cursor: pointer; }
   box-shadow: inset 0 -0.2em 0 #fbbf24;
   margin: 0 0.06em;
 }
-.bigrule .nl small {
-  font-family: var(--sans);
-  font-size: 0.38em;
-  font-weight: 700;
-  line-height: 1.1;
-  margin-top: 0.1em;
-}
 .bigrule .nl-keep { background: var(--new-bg); box-shadow: inset 0 0 0 1.5px var(--new-ring); }
-.bigrule .nl-keep small { color: var(--new); }
 .bigrule .nl-drop { background: var(--del-bg); opacity: 0.75; }
 .bigrule .nl-drop .sym { text-decoration: line-through 2.5px var(--del); }
-.bigrule .nl-drop small { color: var(--del); }
 .combo-arrow { font-size: 1.5rem; color: var(--accent); font-weight: 700; }
 .combo-res {
   font-size: 1.75rem;
@@ -598,19 +573,6 @@ button { font: inherit; cursor: pointer; }
 .delta-row.is-active { background: var(--accent-soft); border-color: #b9cdf6; }
 .delta-row .frag { font-size: 1.25rem; }
 .path { font-family: var(--mono); font-size: 0.88rem; color: var(--muted); background: var(--surface); border: 1px solid var(--line); padding: 0.12em 0.55em; border-radius: 6px; }
-
-.unit-chain-banner {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0.7rem 1rem;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  border: 1px solid #c4d6fa;
-}
-.unit-chain-banner .lbl { font-size: 0.9rem; font-weight: 700; color: var(--accent); }
-.unit-chain-banner .chain-nodes { font-family: var(--mono); font-size: 1.45rem; display: flex; align-items: center; gap: 0.45rem; }
-.unit-chain-banner .chain-arr { color: var(--accent); font-size: 1.1rem; }
 
 .copy-block { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .copy-line {
@@ -692,13 +654,6 @@ button { font: inherit; cursor: pointer; }
   border-radius: 10px;
   background: #f5f0ff;
   border: 2px dashed var(--helper);
-}
-.bin-split-box .tail-box small {
-  font-family: var(--sans);
-  font-size: 0.42em;
-  font-weight: 700;
-  color: var(--helper);
-  line-height: 1.2;
 }
 .bin-chain-list { display: flex; flex-wrap: wrap; gap: 0.55rem; }
 .bin-chain-item {
@@ -809,30 +764,6 @@ button { font: inherit; cursor: pointer; }
 .file-info:empty, #input-err:empty { display: none; }
 .err { color: var(--del); background: var(--del-bg); padding: 0.6rem 0.9rem; border-radius: 10px; font-size: 0.95rem; }
 
-/* CYK */
-.cyk-in { display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap; }
-.cyk-in input {
-  font-family: var(--mono); font-size: 1.25rem; padding: 0.45rem 0.75rem; width: 10em;
-  border: 1.5px solid var(--line-strong); border-radius: 8px;
-}
-.cyk-in input:focus { outline: none; border-color: var(--accent); }
-.pyramid { display: grid; gap: 5px; }
-.pyramid .cell {
-  min-height: 2.5rem; border: 1px solid var(--line); border-radius: 6px; background: #faf9f6;
-  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 0.25em;
-  font-family: var(--mono); font-size: 1rem; padding: 0.2rem;
-}
-.pyramid .cell.empty { color: var(--line-strong); }
-.pyramid .cell.used { background: var(--new-bg); border-color: var(--new-ring); }
-.pyramid .cell.top { border-width: 2px; }
-.pyramid .cell.top.yes { border-color: var(--new); }
-.pyramid .cell.top.no { border-color: var(--del); background: var(--del-bg); }
-.pyramid .tok { text-align: center; font-family: var(--mono); color: var(--term); font-weight: 700; font-size: 1.15rem; }
-.verdict { font-weight: 700; font-size: 1.1rem; }
-.verdict.yes { color: var(--new); }
-.verdict.no { color: var(--del); }
-.cyk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.1rem; align-items: center; }
-
 /* ---------- Thanh dưới ---------- */
 .bottom {
   display: flex;
@@ -870,7 +801,7 @@ button { font: inherit; cursor: pointer; }
   .board { grid-template-columns: 1fr; padding: 0.8rem 1rem; }
   .card { height: auto; overflow: visible; }
   .bottom { position: sticky; bottom: 0; padding: 0.6rem 1rem; }
-  .cyk-grid, .cnf-def { grid-template-columns: 1fr; }
+  .cnf-def { grid-template-columns: 1fr; }
   .issue { grid-template-columns: 6rem 2rem 1fr; }
   .issue .go { display: none; }
 }

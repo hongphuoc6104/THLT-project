@@ -7,7 +7,7 @@
   const DEFAULT_GRAMMAR = 'S -> AbB | E | aF\nA -> aA | ε\nB -> b\nE -> B\nF -> aF\nG -> a';
 
   const PRESETS = [
-    { label: 'Đa vi phạm (Mặc định)', text: DEFAULT_GRAMMAR },
+    { label: 'Đa vi phạm', text: DEFAULT_GRAMMAR },
     { label: 'Chu trình đơn vị', text: 'S -> A | B\nA -> C | D\nB -> D | E\nC -> S | a | ε\nD -> S | b' },
     { label: 'Biểu thức số học', text: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | a' },
     { label: 'Nhiều biến rỗng', text: 'S -> AB\nA -> aA | ε\nB -> bB | ε' },
@@ -16,7 +16,7 @@
 
   const TAG_LABEL = {
     eps: 'ε', unit: 'đơn vị', term: 'có kết thúc', long: 'dài ≥ 3', termlong: 'kết thúc + dài',
-    ok: '✓', okBC: 'A → BC', okA: 'A → a', keep: 'giữ'
+    ok: '✓'
   };
 
   const SET_COL = {
@@ -32,11 +32,11 @@
   };
 
   const VAR_TAG_KEY = [
-    ['nullable', 'Biến rỗng (Nullable)'],
-    ['gen', "Dẫn ra T* (Bổ đề 1: ∈ V')"],
-    ['reach', "Dẫn ra từ S (Bổ đề 2: ∈ V')"],
-    ['dead', "Không dẫn ra T* (∉ V')"],
-    ['unreach', "Không dẫn ra từ S (∉ V')"]
+    ['nullable', 'Nullable'],
+    ['gen', 'Dẫn ra T*'],
+    ['reach', 'Dẫn ra từ S'],
+    ['dead', 'Không dẫn ra T*'],
+    ['unreach', 'Không dẫn ra từ S']
   ];
 
   const state = {
@@ -109,7 +109,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       data = await res.json();
     } catch (_) {
-      state.inputError = ['Không kết nối được API Python (/api/build). Hãy tắt terminal cũ (Ctrl+C) và chạy lại ./run.sh'];
+      state.inputError = ['Không kết nối được máy chủ Python. Hãy chạy lại ./run.sh'];
       if (state.trace) {
         state.idx = 0;
         render();
@@ -140,7 +140,6 @@
     state.prevMarks = new Map();
     state.prevVarTags = {};
     state.idx = Math.min(goto || 0, data.frames.length - 1);
-    try { localStorage.setItem('cnf-present-grammar', text); } catch (_) {}
     render();
     return true;
   }
@@ -160,8 +159,7 @@
     switch (p.type) {
       case 'rounds': return `rounds:${f.stage}:${p.setName}`;
       case 'combos': return `combos:${p.ruleId}`;
-      case 'unitClosure':
-      case 'unitGraph': return `unitClosure:${f.stage}`;
+      case 'unitClosure': return `unitClosure:${f.stage}`;
       case 'copy': return `copy:${p.A}`;
       case 'term': return `term:${p.Ca}`;
       case 'bin': return `bin:${p.origLhs}:${(p.origRhs || []).join(' ')}`;
@@ -325,7 +323,7 @@
           progressHTML = `<span class="stage-frac">${curPos}/${frames.length}</span>`;
         }
       }
-      return `<button class="stage-pill ${cls}" data-go="${frames[0].i}" title="${esc(s.name)} (phím ${k})">
+      return `<button class="stage-pill ${cls}" data-go="${frames[0].i}" title="${esc(s.name)}">
         <span class="num">${k < f.stage ? '✓' : k}</span><span class="lbl">${esc(s.short)}</span>${progressHTML}</button>`;
     }).join('');
     $('stages').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
@@ -342,8 +340,7 @@
       case 'varDelete': return panelVarDelete(p, f.varTags);
       case 'note': return panelNote(p);
       case 'skip': return `<div class="skip anim-pop"><b>✓</b><span>${rich(p.text)}</span></div>`;
-      case 'unitClosure':
-      case 'unitGraph': return panelUnit(p);
+      case 'unitClosure': return panelUnit(p);
       case 'copy': return panelCopy(p);
       case 'uselessIntro': return panelUselessIntro();
       case 'termIntro': return panelTermIntro(p);
@@ -384,12 +381,12 @@
       <span class="go">→ Bước ${stage}</span></div>`;
     return `
       <div class="cnf-def">
-        <div>${exRule('A', ['B', 'C'])}<small>Đúng 2 biến</small></div>
-        <div>${exRule('A', ['a'])}<small>Đúng 1 ký hiệu kết thúc</small></div>
+        <div>${exRule('A', ['B', 'C'])}</div>
+        <div>${exRule('A', ['a'])}</div>
       </div>
       <div class="issues">
-        ${issue('eps', 'luật sinh ε (A → ε)', c.eps, 1)}
-        ${issue('unit', 'luật đơn vị (A → B)', c.unit, 2)}
+        ${issue('eps', 'luật sinh ε', c.eps, 1)}
+        ${issue('unit', 'luật đơn vị', c.unit, 2)}
         <div class="issue"><span><em class="tag">vô ích</em></span><span class="n">?</span><span>ký hiệu vô ích</span><span class="go">→ Bước 3</span></div>
         ${issue('term', 'có ký hiệu kết thúc trong luật dài', c.term, 4)}
         ${issue('long', 'luật dài ≥ 3 ký hiệu', c.long, 5)}
@@ -414,7 +411,7 @@
 
       const viaHTML = r.via.length
         ? r.via.map((x, vi) => `<span class="${isLast && vi === r.via.length - 1 && !p.done ? 'anim-pop-inline' : ''}">${ruleHTML(x.lhs, x.rhs)}</span>`).join('<br>')
-        : (r.added.length ? '<span class="muted-tag">xuất phát</span>' : '—');
+        : '—';
 
       return `<tr class="${cls}">
         <td class="c mono">${r.round || (i + 1)}</td>
@@ -444,9 +441,7 @@
       const j = posIndex.get(i);
       if (!active || p.activeRow === 0) return `<span class="nl">${sym(s)}</span>`;
       const kept = active.keep[j];
-      return kept
-        ? `<span class="nl nl-keep">${sym(s)}<small>giữ</small></span>`
-        : `<span class="nl nl-drop">${sym(s)}<small>= ε</small></span>`;
+      return `<span class="nl ${kept ? 'nl-keep' : 'nl-drop'}">${sym(s)}</span>`;
     }).join('');
 
     const previewResult = active && p.activeRow > 0
@@ -462,7 +457,7 @@
       posSeen.set(v, k);
       return `<th class="c">${sym(v)}${posCounts.get(v) > 1 ? `<sub>(${k})</sub>` : ''}</th>`;
     }).join('');
-    const ST = { orig: ['st-orig', 'luật gốc'], new: ['st-new', '+ luật mới'], exists: ['st-exists', 'đã có'], empty: ['st-empty', 'toàn ε → bỏ qua'] };
+    const ST = { orig: ['st-orig', 'luật gốc'], new: ['st-new', '+ luật mới'], exists: ['st-exists', 'đã có'], empty: ['st-empty', 'bỏ qua'] };
     const shown = p.rows.slice(0, 16);
     const rows = shown.map((r, idx) => {
       const isCur = idx === p.activeRow;
@@ -484,23 +479,14 @@
   }
 
   function panelRuleAction(p, vt) {
-    const isDel = p.action === 'del';
-    const isKeep = p.action === 'keep';
-    const badgeCls = isDel ? 'act-del' : (isKeep ? 'act-keep' : 'act-new');
-    const badgeTxt = isDel ? '✕ Loại bỏ luật' : (isKeep ? '✓ Giữ lại luật' : '+ Thêm luật mới');
     const prog = p.progress && p.progress[1] > 1 ? `<span class="act-prog">${p.progress[0]} / ${p.progress[1]}</span>` : '';
-    const ruleCls = isDel ? 'act-rule is-del' : 'act-rule is-new';
     return `<div class="action-stage anim-pop">
-      <div class="act-top"><span class="act-badge ${badgeCls}">${badgeTxt}</span>${prog}</div>
-      <div class="${ruleCls}">${ruleHTML(p.rule.lhs, p.rule.rhs, vt)}</div>
-      ${p.label ? `<div class="act-sub">${rich(p.label, vt)}</div>` : ''}
+      <div class="act-top"><span class="act-badge act-del">✕ Loại bỏ luật</span>${prog}</div>
+      <div class="act-rule is-del">${ruleHTML(p.rule.lhs, p.rule.rhs, vt)}</div>
     </div>`;
   }
 
   function panelVarDelete(p, vt) {
-    const title = p.kind === 'dead'
-      ? "Bổ đề 1: Không dẫn ra chuỗi ký hiệu kết thúc (∉ V')"
-      : "Bổ đề 2: Không dẫn ra từ ký hiệu bắt đầu S (∉ V')";
     const prog = p.progress && p.progress[1] > 1 ? `<span class="act-prog">${p.progress[0]} / ${p.progress[1]}</span>` : '';
     const rulesList = p.removed.length
       ? `<div class="removed-list">${p.removed.map(r => `<div class="removed-item anim-rule-del">${ruleHTML(r.lhs, r.rhs, vt)}</div>`).join('')}</div>`
@@ -508,7 +494,6 @@
     return `<div class="action-stage anim-pop">
       <div class="act-top"><span class="act-badge act-del">✕ Loại bỏ biến</span>${prog}</div>
       <div class="act-var">${sym(p.v, vt)}</div>
-      <div class="act-sub">${esc(title)}</div>
       ${rulesList}
     </div>`;
   }
@@ -519,7 +504,7 @@
   }
 
   function panelUnit(p) {
-    const units = p.units || (p.edges || []).map(e => ({ lhs: e[0], rhs: [e[1]] }));
+    const units = p.units;
     const inActive = new Set(p.activeSet || []);
     const hasFilter = inActive.size > 0;
     const unitsHTML = units.map(u => {
@@ -539,7 +524,7 @@
           </div>`;
         }).join('')}${trivialRow}</div>`
       : '';
-    return `<div class="panel-hint">Tập Δ<sub>A</sub> = { B ∈ V | A ⇒<sup>*</sup> B chỉ qua luật đơn vị }</div><div class="unit-rules-list">${unitsHTML}</div>${rows}`;
+    return `<div class="unit-rules-list">${unitsHTML}</div>${rows}`;
   }
 
   function svgLabel(s) {
@@ -549,13 +534,6 @@
   }
 
   function panelCopy(p) {
-    const cur = p.items[p.activeIdx] || p.items[p.items.length - 1];
-    const pathChain = cur
-      ? `<div class="unit-chain-banner">
-          <span class="lbl">Chép luật không đơn vị lên ${sym(p.A)}:</span>
-          <div class="chain-nodes">${cur.path.map(v => sym(v)).join('<span class="chain-arr">⇒</span>')}</div>
-        </div>`
-      : '';
     const rows = p.items.map((it, idx) => {
       const isCur = idx === p.activeIdx;
       return `<div class="copy-line ${isCur ? 'is-active row-enter' : ''}">
@@ -566,20 +544,20 @@
         <span class="st ${it.added ? 'st-new' : 'st-exists'}">${it.added ? '+ luật mới' : 'đã có'}</span>
       </div>`;
     }).join('');
-    return `${pathChain}<div class="copy-block">${rows}</div>`;
+    return `<div class="copy-block">${rows}</div>`;
   }
 
   function panelUselessIntro() {
     return `<div class="cnf-def two-step">
-        <div><span class="step-num">1</span><b>Bổ đề 1: Biến dẫn ra chuỗi kết thúc (V')</b><small>Giữ A nếu A ⇒* w ∈ T*</small></div>
-        <div><span class="step-num">2</span><b>Bổ đề 2: Ký hiệu dẫn ra từ S (V', T')</b><small>Giữ X nếu S ⇒* αXβ</small></div>
+        <div><span class="step-num">1</span><b>Bổ đề 1</b><small>A ⇒* w ∈ T*</small></div>
+        <div><span class="step-num">2</span><b>Bổ đề 2</b><small>S ⇒* αXβ</small></div>
       </div>`;
   }
 
   function panelTermIntro(p) {
     return `<div class="cnf-def">
-        <div>${exRule('A', ['a'])}<small>✓ Đứng một mình</small></div>
-        <div><span class="frag">${ex('A')}<span class="op">→</span>${ex('a')}${ex('B')}</span><small>✕ Có ký hiệu kết thúc trong luật dài</small></div>
+        <div>${exRule('A', ['a'])}<small>✓</small></div>
+        <div><span class="frag">${ex('A')}<span class="op">→</span>${ex('a')}${ex('B')}</span><small>✕</small></div>
       </div>
       <div class="term-targets">
         ${p.terms.map(a => `<div class="term-chip anim-pop">${sym(a)} <span class="op">⟶</span> <span class="sym v h">C<sub>${esc(a)}</sub></span></div>`).join('')}
@@ -599,7 +577,7 @@
         }).join('')}</div>`
       : '';
     return `<div class="row">
-        <div class="mapping ${isJustCreated ? 'anim-pop' : ''}">${sym(p.a)}<span class="arr">đặt thành</span>${sym(p.Ca)}</div>
+        <div class="mapping ${isJustCreated ? 'anim-pop' : ''}">${sym(p.a)}<span class="arr">⟶</span>${sym(p.Ca)}</div>
         <div class="mapping add ${isJustCreated ? 'anim-pop' : ''}"><span class="arr">+</span>${ruleHTML(p.Ca, [p.a])}</div>
       </div>
       ${rowsHTML}`;
@@ -607,8 +585,8 @@
 
   function panelBinIntro() {
     return `<div class="cnf-def">
-        <div>${exRule('A', ['B', 'C'])}<small>✓ Đúng 2 biến</small></div>
-        <div>${exRule('A', ['B', 'C', 'E'])}<small>✕ Dài ≥ 3 → tách thành luật 2 biến</small></div>
+        <div>${exRule('A', ['B', 'C'])}<small>✓</small></div>
+        <div>${exRule('A', ['B', 'C', 'E'])}<small>✕</small></div>
       </div>`;
   }
 
@@ -616,8 +594,8 @@
     const previewHTML = p.pending
       ? `<div class="bin-split-box anim-pop">
           <span class="lhs-part">${sym(p.pending.lhs)} <span class="op">→</span></span>
-          <span class="head-box" title="Giữ ký hiệu đầu">${sym(p.pending.rhs[0])}</span>
-          <span class="tail-box" title="Gom vào biến phụ mới">${p.pending.rhs.slice(1).map(s => sym(s)).join('')}<small>gom thành 1 biến phụ</small></span>
+          <span class="head-box">${sym(p.pending.rhs[0])}</span>
+          <span class="tail-box">${p.pending.rhs.slice(1).map(s => sym(s)).join('')}</span>
         </div>`
       : `<div class="bigrule">${ruleHTML(p.origLhs, p.origRhs)}</div>`;
 
@@ -668,7 +646,7 @@
         edges.push(`<line class="${lineCls}" x1="${n.x}" y1="${n.y}" x2="${c.x}" y2="${c.y}"/>`);
         walk(c);
       });
-      const isTerm = n.term || (n.leaf && !state.vars.has(n.label));
+      const isTerm = n.leaf && !state.vars.has(n.label);
       const cls = ['svg-node'];
       if (isTerm) cls.push('t');
       else if (state.helpers.has(n.label)) cls.push('h');
@@ -686,8 +664,8 @@
     const ok = state.trace.isCNF;
     const isEmpty = p.snapshots.length > 0 && p.snapshots[p.snapshots.length - 1].ruleCount === 0;
     const banner = isEmpty
-      ? `<div class="note warn"><h3>Ngôn ngữ khác rỗng là tập rỗng: L(G) \\ {ε} = ∅ (không còn luật sinh nào)</h3></div>`
-      : `<div class="note ${ok ? 'done' : 'warn'}"><h3>${ok ? '✓ Đạt dạng chuẩn Chomsky (CNF) — mọi luật có dạng A → BC hoặc A → a' : '✕ Chưa đạt CNF'}</h3></div>`;
+      ? `<div class="note warn"><h3>L(G) \\ {ε} = ∅</h3></div>`
+      : `<div class="note ${ok ? 'done' : 'warn'}"><h3>${ok ? '✓ Đạt dạng chuẩn Chomsky' : '✕ Chưa đạt dạng chuẩn Chomsky'}</h3></div>`;
     return `<table class="tbl">
         <thead><tr><th>#</th><th>Bước biến đổi</th><th>Tập biến V</th><th class="c">Số luật</th></tr></thead>
         <tbody>${rows}</tbody></table>
@@ -735,7 +713,6 @@
         state.text = pr.text;
         setFileInfo('');
         setError(null);
-        try { localStorage.setItem('cnf-present-grammar', pr.text); } catch (_) {}
         chips.forEach(b => b.classList.toggle('is-cur', b === btn));
         ta.focus();
       }));
@@ -776,7 +753,6 @@
             state.text = content;
             setFileInfo(file.name);
             setError(null);
-            try { localStorage.setItem('cnf-present-grammar', content); } catch (_) {}
             syncChips(content);
             if ($('gin') === ta) ta.focus();
           };
@@ -815,21 +791,6 @@
   $('next').addEventListener('click', () => go(state.idx + 1));
   $('btn-full').addEventListener('click', toggleFull);
 
-  let urlGrammar = null;
-  const rawSearch = (typeof location !== 'undefined' && location.search) ? location.search : '';
-  if (rawSearch) {
-    const m = rawSearch.match(/[?&]g=([^&]*)/);
-    if (m) {
-      try { urlGrammar = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (_) {}
-    }
-  }
-  let saved = null;
-  try { saved = localStorage.getItem('cnf-present-grammar'); } catch (_) {}
   const startIdx = parseInt((location.hash || '').slice(1), 10) || 0;
-  (async () => {
-    if (urlGrammar !== null && await rebuild(urlGrammar, startIdx)) return;
-    if (!(saved && await rebuild(saved, startIdx))) {
-      await rebuild(DEFAULT_GRAMMAR, startIdx);
-    }
-  })();
+  rebuild(DEFAULT_GRAMMAR, startIdx);
 })();

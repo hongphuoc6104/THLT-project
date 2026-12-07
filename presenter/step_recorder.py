@@ -15,11 +15,11 @@ from core import (
 
 STAGES = [
     {"key": "input", "short": "Nhập", "name": "Nhập & kiểm tra"},
-    {"key": "eps", "short": "Loại ε", "name": "Loại luật sinh ε (A → ε)"},
-    {"key": "unit", "short": "Loại đơn vị", "name": "Loại luật đơn vị (A → B)"},
+    {"key": "eps", "short": "Loại ε", "name": "Loại luật sinh ε"},
+    {"key": "unit", "short": "Loại đơn vị", "name": "Loại luật đơn vị"},
     {"key": "useless", "short": "Loại vô ích", "name": "Loại ký hiệu vô ích"},
     {"key": "term", "short": "Thay ký hiệu kết thúc", "name": "Thay ký hiệu kết thúc"},
-    {"key": "bin", "short": "Tách luật dài", "name": "Tách luật dài (≥ 3)"},
+    {"key": "bin", "short": "Tách luật dài", "name": "Tách luật dài"},
     {"key": "done", "short": "Kết quả", "name": "Kết quả"},
 ]
 
@@ -249,8 +249,6 @@ def _record_input(rec: Recorder, g: Grammar) -> None:
             "counts": counts,
             "vars": used_vars,
             "terms": used_terms,
-            "start": g.start,
-            "total": len(g.rules),
         },
         tags=tags,
     )
@@ -269,8 +267,8 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                 1,
                 g,
                 g,
-                "Không có luật sinh ε (A → ε)",
-                {"type": "skip", "text": "Không có luật sinh ε (A → ε) — bỏ qua bước này."},
+                "Không có luật sinh ε",
+                {"type": "skip", "text": "Bỏ qua bước này."},
             )
         elif kind == "eps_nullable":
             nullable_all = ev["nullable"]
@@ -304,7 +302,6 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                         "rhs": list(rule.rhs),
                         "positions": pos,
                         "rows": list(combo_rows),
-                        "totalRows": total,
                         "activeRow": 0,
                     },
                     focus=[rule.key()],
@@ -324,7 +321,7 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
             if total <= 8:
                 drop = ev["drop"]
                 dropped_names = ", ".join(fmt_sym(rule.rhs[i]) for i in pos if i in drop)
-                case_tag = f" (tổ hợp {mask}/{total - 1})" if total - 1 > 1 else ""
+                case_tag = f" ({mask}/{total - 1})" if total - 1 > 1 else ""
                 rec.push(
                     1,
                     ev["prev"],
@@ -337,7 +334,6 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                         "rhs": list(rule.rhs),
                         "positions": pos,
                         "rows": list(combo_rows),
-                        "totalRows": total,
                         "activeRow": mask,
                     },
                     focus=[rule.key()],
@@ -359,7 +355,6 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                         "rhs": list(rule.rhs),
                         "positions": ev["positions"],
                         "rows": list(combo_rows),
-                        "totalRows": total,
                         "activeRow": -1,
                     },
                     focus=[rule.key()],
@@ -376,7 +371,6 @@ def _record_epsilon(rec: Recorder, g0: Grammar) -> Grammar:
                 f"Xóa luật sinh ε{sub}: {fmt_rule(eps_rule)}",
                 {
                     "type": "ruleAction",
-                    "action": "del",
                     "rule": eps_rule.to_dict(),
                     "progress": [idx, total],
                 },
@@ -397,8 +391,8 @@ def _record_unit(rec: Recorder, g0: Grammar) -> Grammar:
                 2,
                 g,
                 g,
-                "Không có luật đơn vị (A → B)",
-                {"type": "skip", "text": "Không có luật đơn vị (A → B) — bỏ qua bước này."},
+                "Không có luật đơn vị",
+                {"type": "skip", "text": "Bỏ qua bước này."},
             )
         elif kind == "unit_closure":
             g = ev["grammar"]
@@ -412,8 +406,8 @@ def _record_unit(rec: Recorder, g0: Grammar) -> Grammar:
                 2,
                 g,
                 g,
-                "Nhận diện các luật đơn vị (A → B)",
-                {"type": "unitClosure", "units": unit_rules, "rows": None, "activeVar": None},
+                "Nhận diện các luật đơn vị",
+                {"type": "unitClosure", "units": unit_rules, "rows": None},
                 focus=[r.key() for r in units],
                 tags=unit_tags,
             )
@@ -431,13 +425,12 @@ def _record_unit(rec: Recorder, g0: Grammar) -> Grammar:
                     2,
                     g,
                     g,
-                    f"Tìm Δ_{row['A']} (biến dẫn xuất được từ {fmt_sym(row['A'])} qua luật đơn vị){sub}",
+                    f"Tìm Δ_{row['A']}{sub}",
                     {
                         "type": "unitClosure",
                         "units": unit_rules,
                         "rows": rows[:idx],
                         "trivialVars": trivial_vars,
-                        "activeVar": row["A"],
                         "activeSet": active_set,
                     },
                     focus=focus_rules,
@@ -475,7 +468,6 @@ def _record_unit(rec: Recorder, g0: Grammar) -> Grammar:
                 f"Xóa luật đơn vị{sub}: {fmt_rule(u_rule)}",
                 {
                     "type": "ruleAction",
-                    "action": "del",
                     "rule": u_rule.to_dict(),
                     "progress": [idx, total],
                 },
@@ -489,7 +481,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
     def on_event(kind: str, ev: dict) -> None:
         if kind == "useless_intro":
             g = ev["grammar"]
-            rec.push(3, g, g, "Loại bỏ ký hiệu vô ích (Bổ đề 1 → Bổ đề 2)", {"type": "uselessIntro"})
+            rec.push(3, g, g, "Loại bỏ ký hiệu vô ích", {"type": "uselessIntro"})
         elif kind == "useless_lemma1":
             dead_vars = ev["dead_vars"]
             _push_round_frames(
@@ -497,7 +489,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                 3,
                 ev["grammar"],
                 "lemma1",
-                "Bổ đề 1 (dẫn ra chuỗi kết thúc)",
+                "Bổ đề 1",
                 "gen",
                 ev["rounds"],
                 ev["generating"],
@@ -513,7 +505,6 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                     "type": "note",
                     "tone": "warn",
                     "heading": "L(G) \\ {ε} = ∅",
-                    "lines": ["Không còn luật sinh nào."],
                 },
             )
         elif kind == "useless_remove_dead":
@@ -527,7 +518,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                 3,
                 ev["prev"],
                 ev["next"],
-                f"Bổ đề 1 · Loại biến {fmt_sym(dead_var)} (∉ V'){sub}",
+                f"Bổ đề 1 · Loại biến {fmt_sym(dead_var)} ∉ V'{sub}",
                 {
                     "type": "varDelete",
                     "kind": "dead",
@@ -545,7 +536,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                 3,
                 g,
                 g,
-                f"Bổ đề 2 (dẫn ra từ {fmt_sym(start)}) · Vòng 1: đặt V' = {{ {start} }}",
+                f"Bổ đề 2 · Vòng 1: đặt V' = {{ {start} }}",
                 {
                     "type": "rounds",
                     "setName": "lemma2",
@@ -561,7 +552,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                 3,
                 g,
                 "lemma2",
-                f"Bổ đề 2 (dẫn ra từ {fmt_sym(start)})",
+                "Bổ đề 2",
                 "reach",
                 ev["rounds"],
                 ev["reachable"],
@@ -584,7 +575,7 @@ def _record_useless(rec: Recorder, g0: Grammar) -> Grammar:
                 3,
                 ev["prev"],
                 ev["next"],
-                f"Bổ đề 2 · Loại biến {fmt_sym(unreach_var)} (∉ V'){sub}",
+                f"Bổ đề 2 · Loại biến {fmt_sym(unreach_var)} ∉ V'{sub}",
                 {
                     "type": "varDelete",
                     "kind": "unreach",
@@ -609,8 +600,8 @@ def _record_term(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
                 4,
                 g,
                 g,
-                "Không có ký hiệu kết thúc trong luật dài (≥ 2)",
-                {"type": "skip", "text": "Không cần tạo biến phụ C_a — bỏ qua bước này."},
+                "Không có ký hiệu kết thúc trong luật dài",
+                {"type": "skip", "text": "Bỏ qua bước này."},
             )
         elif kind == "term_intro":
             g = ev["grammar"]
@@ -619,8 +610,8 @@ def _record_term(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
                 4,
                 g,
                 g,
-                "Nhận diện ký hiệu kết thúc trong luật dài (≥ 2)",
-                {"type": "termIntro", "terms": ev["terms"], "count": len(targets)},
+                "Nhận diện ký hiệu kết thúc trong luật dài",
+                {"type": "termIntro", "terms": ev["terms"]},
                 focus=[r.key() for r in targets],
                 tags={r.key(): "term" for r in targets},
             )
@@ -663,8 +654,8 @@ def _record_bin(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
                 5,
                 g,
                 g,
-                "Không có luật dài (vế phải ≥ 3 ký hiệu)",
-                {"type": "skip", "text": "Mọi vế phải đã dài tối đa 2 — bỏ qua bước này."},
+                "Không có luật dài",
+                {"type": "skip", "text": "Bỏ qua bước này."},
             )
         elif kind == "bin_intro":
             g = ev["grammar"]
@@ -673,8 +664,8 @@ def _record_bin(rec: Recorder, g0: Grammar, used: set[str]) -> Grammar:
                 5,
                 g,
                 g,
-                "Nhận diện các luật dài (vế phải ≥ 3 ký hiệu)",
-                {"type": "binIntro", "count": len(long_rules)},
+                "Nhận diện các luật dài",
+                {"type": "binIntro"},
                 focus=[r.key() for r in long_rules],
                 tags={r.key(): "long" for r in long_rules},
             )
@@ -730,7 +721,7 @@ def _record_done(rec: Recorder, g: Grammar, snapshots: list[dict]) -> None:
         6,
         g,
         g,
-        "Hoàn thành: văn phạm đã đạt chuẩn CNF" if g.rules else "Văn phạm rỗng (L(G) \\ {ε} = ∅)",
+        "Hoàn thành: văn phạm đã đạt chuẩn CNF" if g.rules else "Văn phạm rỗng: L(G) \\ {ε} = ∅",
         {"type": "summary", "snapshots": snapshots},
     )
 
@@ -771,7 +762,6 @@ def build_trace(text: str) -> dict:
         "stages": STAGES,
         "isCNF": is_cnf(g5),
         "frames": rec.frames,
-        "snapshots": snapshots,
         "allVars": rec.all_vars,
         "helpers": rec.helpers,
     }
